@@ -1,6 +1,6 @@
 import express from "express";
 import { authenticate } from "../middleware/auth";
-import { getHomeAppSummary, getHomeOverview } from "../controllers/homeOverviewController";
+import { getHomeAppSummary, getHomeClock, getHomeOverview } from "../controllers/homeOverviewController";
 
 /**
  * Home -- the post-login overview across every module
@@ -12,5 +12,6 @@ const router = express.Router();
 router.use(authenticate);
 router.get("/overview", getHomeOverview);
 router.post("/apps/:source/summary", getHomeAppSummary);
+router.get("/clock", getHomeClock);
 
 export default router;

@@ -47,6 +47,7 @@ import {
 import TenantLogo from "./brand/TenantLogo";
 import { getToken } from "../utils/auth";
 import { AmashuriMark } from "./brand/AmashuriLogo";
+import StaffCheckInEntry from "./staffClock/StaffCheckInEntry";
 
 interface LoginProps {
   onLoginSuccess?: () => void;
@@ -1225,6 +1226,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
           }}
         />
         <div className="w-full max-w-md mx-auto relative">
+          {!initializing && step === "credentials" && <StaffCheckInEntry placement="top" className="mb-5" />}
           <AnimatePresence mode="wait">
             {initializing ? (
               <motion.div
@@ -2409,6 +2411,8 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
               </motion.div>
             )}
           </AnimatePresence>
+
+          {!initializing && step === "credentials" && <StaffCheckInEntry placement="bottom" className="mt-5" />}
 
           <div className="mt-6 flex items-center justify-center gap-4 text-xs text-gray-400 dark:text-gray-500">
             <span>© {new Date().getFullYear()} Amashuri</span>

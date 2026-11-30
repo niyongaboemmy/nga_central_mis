@@ -8,6 +8,10 @@ import { engineReady, requestSnapshot } from "../services/access/policy";
 import { decide } from "../vendor/nga-access";
 import { writeAudit } from "../services/access/registry";
 import { configuredApps, fetchAppSummary } from "../services/home/apps";
+import { fetchStaffClock } from "../services/home/clockRelay";
+import { db } from "../db";
+import { UserProfile } from "../db/schema";
+import { eq } from "drizzle-orm";
 import { resolveHomeAccess } from "../services/home/access";
 import { resolvePeriod } from "../services/academicPeriod";
 
@@ -104,4 +108,25 @@ export const getHomeAppSummary = asyncHandler(async (req: any, res: any) => {
     new Set(hint.lenses.map((l) => l.key)),
   );
   successResponse(res, "App summary", result);
+});
+
+/** Students and parents never check in: answered here, without asking Tendo. */
+const NOT_STAFF = new Set(["STUDENT", "PARENT"]);
+
+/**
+ * GET /home/clock -- the signed-in person's staff check-in today (top-bar
+ * button, Home card). Staff only; everyone else gets { eligible: false }.
+ */
+export const getHomeClock = asyncHandler(async (req: any, res: any) => {
+  res.set("Cache-Control", "no-store");
+  const userId = req.user?.userId as number | undefined;
+  const [profile] = userId
+    ? await db.select({ user_type: UserProfile.user_type }).from(UserProfile).where(eq(UserProfile.user_id, userId)).limit(1)
+    : [];
+  if (!userId || NOT_STAFF.has(String(profile?.user_type ?? "").toUpperCase())) {
+    return successResponse(res, "Staff check-in", { status: "ok", clock: { eligible: false } });
+  }
+  const token = sessionToken(req);
+  if (!token) throw new AuthorizationError("No session token to relay");
+  successResponse(res, "Staff check-in", await fetchStaffClock(token));
 });

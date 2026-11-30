@@ -26,6 +26,7 @@ import { CommsCard, GlanceTiles, QuickActions, SourceHealth, type UpdateEntry, U
 import { Skeleton } from "./ui";
 import SetupChecklistCard from "../tenantMgmt/account/SetupChecklistCard";
 import AttendanceGmailNotice from "../profile/AttendanceGmailNotice";
+import YourDayCard from "../staffClock/YourDayCard";
 
 // ─── Home ───────────────────────────────────────────────────────────────────
 //
@@ -300,6 +301,8 @@ const HomePage: React.FC = () => {
       <SetupChecklistCard />
 
       {!data.viewer.preview_of && <AttendanceGmailNotice />}
+
+      {!data.viewer.preview_of && <YourDayCard />}
 
       <p className="sr-only" aria-live="polite">
         {blockingCount > 0 ? `${blockingCount} ${blockingCount === 1 ? "item needs" : "items need"} you now.` : "Nothing urgent."}

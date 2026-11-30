@@ -85,7 +85,7 @@ const iso = (v: unknown): string | null => {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 };
 /** Only absolute http(s) links leave an app -- never javascript:, data:, or relative MIS paths. */
-const safeUrl = (v: unknown): string | null => {
+export const safeUrl = (v: unknown): string | null => {
   if (typeof v !== "string") return null;
   try {
     const u = new URL(v);
