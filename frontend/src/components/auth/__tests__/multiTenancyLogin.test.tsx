@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-vi.mock("../../staffClock/StaffCheckInEntry", () => ({ default: () => null }));
+vi.mock("../../staffClock/StaffCheckInEntry", () => ({ default: () => null, useRememberedCheckInSchool: () => null }));
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 

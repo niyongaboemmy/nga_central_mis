@@ -12,6 +12,7 @@ vi.mock("../../../contexts/UserContext", () => ({ useUser: () => ({ user: mockUs
 import CheckInButton from "../CheckInButton";
 import YourDayCard from "../YourDayCard";
 import ClockNudges from "../ClockNudges";
+import CheckInAlert from "../CheckInAlert";
 
 const staff = { user: { user_id: 7 }, profile: { user_type: "TEACHER" } };
 const student = { user: { user_id: 8 }, profile: { user_type: "STUDENT" } };
@@ -109,6 +110,25 @@ describe("staff check-in in Amashuri", () => {
     expect(container.querySelector("button")).toBeNull();
   });
 
+  it("late: a warning stays on the page with Check in now; Later hides it for a while", async () => {
+    apiGet.mockResolvedValue({ data: { data: clock() } });
+    const open = vi.spyOn(window, "open").mockReturnValue({} as Window);
+    ui(<CheckInAlert />);
+    expect(await screen.findByText("You need to check in")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Check in now" }));
+    expect(open).toHaveBeenCalledWith("https://tendo.amashuri.com/c/nga?do=in&from=amashuri", "amashuri-checkin");
+    await userEvent.click(screen.getByRole("button", { name: "Later" }));
+    expect(screen.queryByText("You need to check in")).toBeNull();
+  });
+
+  it("no warning while on time or after checking in", async () => {
+    apiGet.mockResolvedValue({ data: { data: clock({ start: "08:00" }) } });
+    const { container } = ui(<CheckInAlert />);
+    await waitFor(() => expect(apiGet).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(container.querySelector("[data-clock-alert]")).toBeNull();
+  });
+
   it("checked out: a quiet summary, no Check in/out action", async () => {
     apiGet.mockResolvedValue({ data: { data: clock({ next: "done", today: { checkIn: "07:20", checkOut: "16:40", status: "present", outStatus: "on_time", minutesAtSchool: 560 } }) } });
     ui(<CheckInButton />);
@@ -130,7 +150,7 @@ describe("staff check-in in Amashuri", () => {
     ui(<><ClockNudges /><CheckInButton /></>);
     expect(await screen.findByText(/you have not checked in yet/i)).toBeTruthy();
     const seen = JSON.parse(localStorage.getItem(`amashuri.clock.nudges.${mockUser.user.user_id}`) || "[]");
-    expect(seen).toContain("2026-11-30:in_late");
+    expect(seen).toContain("2026-11-30:in_late:0");
 
     apiGet.mockResolvedValue({ data: { data: clock({ next: "check_out", streak: 4, today: { checkIn: "07:43", checkOut: null, status: "late", outStatus: null, minutesAtSchool: 0 } }) } });
     act(() => {

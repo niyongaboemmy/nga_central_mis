@@ -110,9 +110,9 @@ export function sanitiseClock(raw: any): StaffClock | null {
 const timeoutMs = () => Number(process.env.HOME_CLOCK_TIMEOUT_MS) || 6000;
 
 /** Relay Tendo's clock-today for the user, with their own MIS token. Never throws. */
-export async function fetchStaffClock(misToken: string): Promise<{ status: ClockRelayStatus; clock?: StaffClock }> {
+export async function fetchStaffClock(misToken: string): Promise<{ status: ClockRelayStatus; clock?: StaffClock; reason?: string }> {
   const app = configuredApps().find((a) => a.source === "attendance");
-  if (!app) return { status: "unavailable" };
+  if (!app) return { status: "unavailable", reason: "Tendo is not connected (HOME_APP_ATTENDANCE_URL)" };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs());
   try {
@@ -120,14 +120,15 @@ export async function fetchStaffClock(misToken: string): Promise<{ status: Clock
       headers: { Authorization: `Bearer ${misToken}`, ...tenantHeaders() },
       signal: controller.signal,
     });
-    if (res.status === 401 || res.status === 403) return { status: "unauthorized" };
-    if (!res.ok) return { status: "unavailable" };
+    if (res.status === 401 || res.status === 403) return { status: "unauthorized", reason: `Tendo answered ${res.status}` };
+    if (!res.ok) return { status: "unavailable", reason: `Tendo answered ${res.status}` };
     const json: any = await res.json().catch(() => null);
     const clock = sanitiseClock(json?.data);
-    return clock ? { status: "ok", clock } : { status: "unavailable" };
+    return clock ? { status: "ok", clock } : { status: "unavailable", reason: "Tendo sent an unexpected answer" };
   } catch (error) {
-    logger.warn("Staff clock relay failed", { reason: (error as any)?.name === "AbortError" ? "timeout" : String((error as Error)?.message ?? error) });
-    return { status: "unavailable" };
+    const reason = (error as any)?.name === "AbortError" ? "timeout" : String((error as Error)?.message ?? error).slice(0, 120);
+    logger.warn("Staff clock relay failed", { reason });
+    return { status: "unavailable", reason: reason === "timeout" ? "Tendo took too long to answer" : "Tendo could not be reached" };
   } finally {
     clearTimeout(timer);
   }

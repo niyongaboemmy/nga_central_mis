@@ -130,18 +130,18 @@ describe("fetchStaffClock (relay to Tendo)", () => {
 
   it("says unauthorized / unavailable instead of guessing", async () => {
     reply = { status: 401, body: {} };
-    expect(await fetchStaffClock("t")).toEqual({ status: "unauthorized" });
+    expect(await fetchStaffClock("t")).toMatchObject({ status: "unauthorized", reason: "Tendo answered 401" });
     reply = { status: 500, body: {} };
-    expect(await fetchStaffClock("t")).toEqual({ status: "unavailable" });
+    expect(await fetchStaffClock("t")).toMatchObject({ status: "unavailable", reason: "Tendo answered 500" });
     reply = { status: 200, body: { success: true, data: { ...good, link: "data:text/html,x" } } };
-    expect(await fetchStaffClock("t")).toEqual({ status: "unavailable" });
+    expect((await fetchStaffClock("t")).status).toBe("unavailable");
   });
 
   it("no Tendo configured: unavailable", async () => {
     const keep = process.env.HOME_APP_ATTENDANCE_URL;
     delete process.env.HOME_APP_ATTENDANCE_URL;
     try {
-      expect(await fetchStaffClock("t")).toEqual({ status: "unavailable" });
+      expect((await fetchStaffClock("t")).status).toBe("unavailable");
     } finally {
       process.env.HOME_APP_ATTENDANCE_URL = keep;
     }

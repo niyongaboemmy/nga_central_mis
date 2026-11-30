@@ -32,7 +32,7 @@ describe("sign-in page: staff check-in", () => {
     expect(open).toHaveBeenCalledWith("https://tendo.amashuri.com/c/nga", "_blank");
     expect(JSON.parse(localStorage.getItem("amashuri.checkin.school")!)).toMatchObject({ slug: "nga" });
     // Next time: one tap.
-    expect(await screen.findByRole("button", { name: /^check in$/i })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^check in or out$/i })).toBeTruthy();
     expect(screen.getAllByText("New Generation Academy").length).toBeGreaterThan(0);
   });
 

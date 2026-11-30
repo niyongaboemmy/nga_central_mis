@@ -162,6 +162,8 @@ export interface Nudge {
 export const SOON_MIN = 15;
 /** Minutes after the start of the day before "you have not checked in" shows. */
 export const LATE_GRACE_MIN = 5;
+/** While late (or past the end of the day and still in), the reminder comes back this often. */
+export const REPEAT_MIN = 30;
 
 const shortDate = (iso: string) => {
   const d = new Date(`${iso}T12:00:00Z`);
@@ -180,10 +182,11 @@ export function dueNudges(answer: ClockAnswer | null, nowMin: number): Nudge[] {
     out.push({ kind: "in_soon", key: `${day}:in_soon`, tone: "info", title: `Your day starts at ${clock.start}`, body: "Check in when you arrive at school.", action: "in" });
   }
   if (moment.kind === "late" && moment.minutesLate >= LATE_GRACE_MIN) {
-    out.push({ kind: "in_late", key: `${day}:in_late`, tone: "warning", title: "You have not checked in yet", body: `Your day started at ${clock.start}. Check in now so today is not counted as absent.`, action: "in" });
+    out.push({ kind: "in_late", key: `${day}:in_late:${Math.floor((moment.minutesLate - LATE_GRACE_MIN) / REPEAT_MIN)}`, tone: "warning", title: "You have not checked in yet", body: `Your day started at ${clock.start}. Check in now so today is not counted as absent.`, action: "in" });
   }
+  const end = toMinutes(clock.end);
   if (moment.kind === "in" && moment.overtime && !moment.checkoutOpensAt) {
-    out.push({ kind: "out_due", key: `${day}:out_due`, tone: "info", title: `Your day ended at ${clock.end}`, body: "Remember to check out before you leave.", action: "out" });
+    out.push({ kind: "out_due", key: `${day}:out_due:${end != null ? Math.floor((nowMin - end) / REPEAT_MIN) : 0}`, tone: "info", title: `Your day ended at ${clock.end}`, body: "Remember to check out before you leave.", action: "out" });
   }
   if (clock.missedOut) {
     out.push({ kind: "missed_out", key: `${day}:missed_out:${clock.missedOut.date}`, tone: "warning", title: "You forgot to check out", body: `${shortDate(clock.missedOut.date)}: say when you left, on the check-in page.`, action: "open" });
