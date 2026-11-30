@@ -47,7 +47,7 @@ import {
 import TenantLogo from "./brand/TenantLogo";
 import { getToken } from "../utils/auth";
 import { AmashuriMark } from "./brand/AmashuriLogo";
-import StaffCheckInEntry from "./staffClock/StaffCheckInEntry";
+import StaffCheckInEntry, { useRememberedCheckInSchool } from "./staffClock/StaffCheckInEntry";
 
 interface LoginProps {
   onLoginSuccess?: () => void;
@@ -802,6 +802,8 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [initializing, setInitializing] = useState(true);
+  // A school remembered for staff check-in: on phones that check-in leads, so Sign In steps back to an outline button.
+  const checkInSchool = useRememberedCheckInSchool();
   const hasCheckedRef = useRef(false);
   const [showPassword, setShowPassword] = useState(false);
   const googleButtonRef = useRef<HTMLDivElement>(null);
@@ -2339,7 +2341,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                     >
                       <motion.button
                         type="submit"
-                        className="group w-full bg-gradient-to-r from-blue-500 via-blue-600 to-blue-600 hover:from-blue-600 hover:via-blue-700 hover:to-blue-700 text-white font-semibold py-2.5 px-6 rounded-full transition-all duration-200 transform hover:scale-[1.02] hover:shadow-lg hover:shadow-blue-500/30 relative overflow-hidden disabled:opacity-50 disabled:cursor-not-allowed"
+                        className={`group w-full bg-gradient-to-r from-blue-500 via-blue-600 to-blue-600 hover:from-blue-600 hover:via-blue-700 hover:to-blue-700 text-white font-semibold py-2.5 px-6 rounded-full transition-all duration-200 transform hover:scale-[1.02] hover:shadow-lg hover:shadow-blue-500/30 relative overflow-hidden disabled:opacity-50 disabled:cursor-not-allowed ${checkInSchool ? "max-sm:bg-none max-sm:border max-sm:border-blue-500 max-sm:text-blue-600 dark:max-sm:text-blue-300 max-sm:hover:shadow-none" : ""}`}
                         disabled={loading}
                         whileHover={{ scale: 1.02 }}
                         whileTap={{ scale: 0.98 }}

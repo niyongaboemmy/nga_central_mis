@@ -86,7 +86,11 @@ describe("reminders", () => {
     expect(dueNudges(open(), at(7, 35)).map((n) => n.kind)).toEqual(["in_late"]);
     const inDay = open({ next: "check_out", today: { checkIn: "07:20", checkOut: null, status: "present", outStatus: null, minutesAtSchool: 500 } });
     expect(dueNudges(inDay, at(16))).toEqual([]);
-    expect(dueNudges(inDay, at(16, 30))).toMatchObject([{ kind: "out_due", action: "out", key: "2026-11-30:out_due" }]);
+    expect(dueNudges(inDay, at(16, 30))).toMatchObject([{ kind: "out_due", action: "out", key: "2026-11-30:out_due:0" }]);
+    // It comes back every 30 minutes while still needed.
+    expect(dueNudges(inDay, at(17, 0))[0].key).toBe("2026-11-30:out_due:1");
+    expect(dueNudges(open(), at(7, 35))[0].key).toBe("2026-11-30:in_late:0");
+    expect(dueNudges(open(), at(8, 5))[0].key).toBe("2026-11-30:in_late:1");
     expect(dueNudges(open({ missedOut: { date: "2026-11-27", checkIn: "07:31" } }), at(6)).map((n) => n.kind)).toEqual(["missed_out"]);
   });
 

@@ -78,6 +78,28 @@ const ClockNudges: React.FC = () => {
     saveSeen(uid, seen);
   }, [uid, answer, nowMin, clock, showToast]);
 
+  // While action is needed: the tab title and the installed app's icon badge say so too.
+  const { moment } = useStaffClock();
+  const needs = moment.kind === "late" ? "Check in" : moment.kind === "in" && moment.overtime && !moment.checkoutOpensAt ? "Check out" : null;
+  useEffect(() => {
+    if (!needs) return;
+    const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    void nav.setAppBadge?.(1)?.catch?.(() => undefined);
+    const base = document.title.replace(/^\(\S[^)]*\) /, "");
+    let on = true;
+    const flip = () => {
+      document.title = on ? `(${needs}) ${base}` : base;
+      on = !on;
+    };
+    flip();
+    const t = window.setInterval(() => document.visibilityState !== "visible" && flip(), 1500);
+    return () => {
+      window.clearInterval(t);
+      document.title = base;
+      void nav.clearAppBadge?.()?.catch?.(() => undefined);
+    };
+  }, [needs]);
+
   // A tap saved on the check-in page: say so, with a word of encouragement.
   useEffect(() => {
     if (!uid) return;

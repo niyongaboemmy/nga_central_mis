@@ -81,8 +81,11 @@ const CheckInButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => 
   if (moment.kind === "late") {
     return (
       <button type="button" onClick={() => void go("in")} className={solid} title={`Your day started at ${moment.start}`} data-clock-state="late">
-        <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden />
-        {compact ? "Check in" : `Check in · ${lateText(moment.minutesLate)}`}
+        <span className="relative flex h-2.5 w-2.5" aria-hidden>
+          <span className="absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-75 motion-safe:animate-ping" />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-400" />
+        </span>
+        {`Check in · ${lateText(moment.minutesLate)}`}
       </button>
     );
   }
