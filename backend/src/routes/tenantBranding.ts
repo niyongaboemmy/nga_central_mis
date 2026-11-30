@@ -4,6 +4,8 @@ import { db } from "../db";
 import { School } from "../db/schema";
 import { PRIMARY_TENANT_ID, TenantCtx, isTenantUsable, runWithTenant } from "../vendor/nga-tenancy";
 import { findTenant, primaryTenant, responseTenant } from "../tenancy";
+import { listTenants } from "../tenancy/registry";
+import { perMinute, rateLimitByIp } from "../middleware/rateLimit";
 import { publicApiBase } from "../services/avatar/urls";
 import { LOGO_SLOT_COLUMN, SchoolLogoSlot, isServableLogo, schoolLogoUrl } from "../controllers/schoolController";
 
@@ -91,6 +93,52 @@ router.get("/branding", async (req, res) => {
   }
   res.set("Cache-Control", "public, max-age=300");
   return res.json({ success: true, data: await brandingFor(tenant!) });
+});
+
+/**
+ * GET /tenant/find?q=<2+ letters>  (public)
+ *
+ * The sign-in page's "Staff check-in": a person types their school's name or
+ * code and picks it, to open that school's check-in page. Search only -- no
+ * list without at least 2 letters, at most 6 answers, only schools people can
+ * use (ACTIVE / GRACE: a PENDING or SUSPENDED school is never named, like
+ * /branding), rate-limited per IP. Names and logos are institutional branding.
+ */
+const FIND_MIN = 2;
+const FIND_MAX = 6;
+export function matchSchools<T extends { name: string; slug: string; status: string }>(tenants: T[], raw: unknown): T[] {
+  const q = String(raw ?? "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 60);
+  if (q.length < FIND_MIN) return [];
+  const score = (t: T) => {
+    const name = t.name.toLowerCase();
+    const slug = t.slug.toLowerCase();
+    if (slug === q) return 0;
+    if (name.startsWith(q) || slug.startsWith(q)) return 1;
+    if (name.split(/[^a-z0-9]+/).some((w) => w.startsWith(q))) return 2;
+    return name.includes(q) || slug.includes(q) ? 3 : -1;
+  };
+  return tenants
+    .filter((t) => isTenantUsable(t.status as any))
+    .map((t) => ({ t, s: score(t) }))
+    .filter((x) => x.s >= 0)
+    .sort((a, b) => a.s - b.s || a.t.name.localeCompare(b.t.name))
+    .slice(0, FIND_MAX)
+    .map((x) => x.t);
+}
+
+router.get("/find", rateLimitByIp(perMinute(30), "Too many searches, try again in a minute."), async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const found = matchSchools(await listTenants(), req.query.q);
+  const schools = await Promise.all(
+    found.map(async (t) => {
+      const brand = await Promise.race([
+        brandingFor(t).catch(() => null),
+        new Promise<null>((r) => setTimeout(() => r(null), 1500)),
+      ]);
+      return { slug: t.slug, name: brand?.school_name || t.name, logoUrl: brand?.logoUrl ?? null };
+    })
+  );
+  return res.json({ success: true, data: { schools } });
 });
 
 export default router;

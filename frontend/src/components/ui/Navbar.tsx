@@ -15,6 +15,8 @@ import { usePermissions } from "../../hooks/usePermissions";
 import UserAvatar from "./UserAvatar";
 import AccountMenu, { AccountMenuButton } from "./AccountMenu";
 import SchoolSwitcher, { SchoolSwitchHost } from "../school/SchoolSwitcher";
+import CheckInButton from "../staffClock/CheckInButton";
+import ClockNudges from "../staffClock/ClockNudges";
 
 interface NavbarProps {
   onNavigateToLogin?: () => void;
@@ -197,6 +199,8 @@ const Navbar: React.FC<NavbarProps> = ({
             {/* Desktop Auth & Theme Toggle */}
             <div className="hidden md:flex items-center space-x-3">
               {user && <AcademicPeriodSelector />}
+              {user && <ClockNudges />}
+              {user && <CheckInButton />}
               {user && <NavSearch />}
               {user && <NavAppActions />}
               {user && <MenteesQuickAccess />}
@@ -259,6 +263,7 @@ const Navbar: React.FC<NavbarProps> = ({
               {user && <NavSearch />}
               {user && <NavAppActions compact />}
               {user && <MenteesQuickAccess compact />}
+              {user && <CheckInButton compact />}
               {user && <NotificationBell />}
               {/* signed in on a phone, dark mode lives in the account menu: the bar has no room for both */}
               {!(showUserCard && user) && <ThemeToggle />}
