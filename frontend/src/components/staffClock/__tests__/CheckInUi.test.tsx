@@ -93,6 +93,22 @@ describe("staff check-in in Amashuri", () => {
     expect(open).toHaveBeenLastCalledWith("https://tendo.amashuri.com/c/nga?do=out&from=amashuri", "amashuri-checkin");
   });
 
+  it("Tendo cannot be reached: staff still get a plain Check in to their session's school", async () => {
+    mockUser = { ...mockUser, tenant: { tid: 2, slug: "new-generation" } };
+    apiGet.mockResolvedValue({ data: { data: { status: "unavailable" } } });
+    const open = vi.spyOn(window, "open").mockReturnValue({} as Window);
+    ui(<CheckInButton />);
+    await userEvent.click(await screen.findByRole("button", { name: /^check in$/i }));
+    expect(open).toHaveBeenCalledWith("https://tendo.amashuri.com/c/new-generation", "amashuri-checkin");
+  });
+
+  it("a student never gets the fallback either", async () => {
+    mockUser = { ...student, user: { user_id: 9 + seq }, tenant: { tid: 1, slug: "nga" } };
+    const { container } = ui(<CheckInButton />);
+    await act(async () => undefined);
+    expect(container.querySelector("button")).toBeNull();
+  });
+
   it("checked out: a quiet summary, no Check in/out action", async () => {
     apiGet.mockResolvedValue({ data: { data: clock({ next: "done", today: { checkIn: "07:20", checkOut: "16:40", status: "present", outStatus: "on_time", minutesAtSchool: 560 } }) } });
     ui(<CheckInButton />);

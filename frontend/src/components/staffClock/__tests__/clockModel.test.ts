@@ -52,12 +52,12 @@ describe("clockMoment: what the top-bar button shows", () => {
     expect(clockMoment(open({ dayOff: true, next: "closed" }), at(8)).kind).toBe("hidden");
     expect(clockMoment(open({ dayOff: true, next: "check_in" }), at(8)).kind).toBe("hidden");
     expect(clockMoment(null, at(8)).kind).toBe("hidden");
-    expect(clockMoment({ status: "unauthorized" }, at(8)).kind).toBe("hidden");
   });
 
   it("never shows a wrong state: Tendo down -> a plain link to the page used before, or nothing", () => {
     expect(clockMoment({ status: "unavailable" }, at(8), "https://tendo.amashuri.com/c/nga")).toEqual({ kind: "unknown", link: "https://tendo.amashuri.com/c/nga" });
     expect(clockMoment({ status: "unavailable" }, at(8)).kind).toBe("hidden");
+    expect(clockMoment({ status: "unauthorized" }, at(8), "https://tendo.amashuri.com/c/nga").kind).toBe("unknown");
   });
 
   it("before opening, not in, late (with minutes), in, done", () => {
