@@ -18,6 +18,7 @@ import SchoolSwitcher, { SchoolSwitchHost } from "../school/SchoolSwitcher";
 import CheckInButton from "../staffClock/CheckInButton";
 import ClockNudges from "../staffClock/ClockNudges";
 import CheckInAlert from "../staffClock/CheckInAlert";
+import CheckInPrompt from "../staffClock/CheckInPrompt";
 
 interface NavbarProps {
   onNavigateToLogin?: () => void;
@@ -129,6 +130,7 @@ const Navbar: React.FC<NavbarProps> = ({
       {/* the confirm-switch dialog lives here, outside the menus that offer the choice */}
       {user && <SchoolSwitchHost />}
       {user && <CheckInAlert />}
+      {user && <CheckInPrompt />}
       <nav className="fixed top-0 left-0 right-0 z-50 bg-white/80 dark:bg-gray-800/50 backdrop-blur-md border-b border-border-light/50 dark:border-gray-800/50">
         <div className={`${user ? "px-1.5 sm:pl-3" : "max-w-7xl mx-auto"}`}>
           <div className="flex items-center justify-between h-16">
