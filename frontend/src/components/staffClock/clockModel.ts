@@ -92,8 +92,10 @@ export function schoolMinutesNow(timezone: string, nowMs: number): number {
 export function clockMoment(answer: ClockAnswer | null, nowMin: number, fallbackLink: string | null = null): ClockMoment {
   const clock = answer?.clock;
   if (!answer || answer.status !== "ok" || !clock) {
-    // Never a wrong state: when Tendo cannot answer, a plain link to the page the person used before.
-    return answer && answer.status === "unavailable" && fallbackLink ? { kind: "unknown", link: fallbackLink } : { kind: "hidden" };
+    // Never a wrong state: when Tendo cannot answer (unreachable, or it did not take the
+    // session), staff still get a plain "Check in" to their school's page; the page itself
+    // decides who may check in.
+    return answer && answer.status !== "ok" && fallbackLink ? { kind: "unknown", link: fallbackLink } : { kind: "hidden" };
   }
   if (!clock.eligible || !clock.open) return { kind: "hidden" };
   const start = clock.start || null;

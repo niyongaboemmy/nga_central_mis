@@ -190,10 +190,12 @@ export function useStaffClock(): StaffClockState {
   const clock = answer?.clock;
   const tz = clock && clock.eligible && clock.open ? clock.timezone : "";
   const nowMin = schoolMinutesNow(tz, tick + store.skewMs);
+  // The school of this session first (always right for this person), else the one remembered on the device.
+  const sessionSlug: string = typeof user?.tenant?.slug === "string" && /^[a-z0-9][a-z0-9-]{0,62}$/.test(user.tenant.slug) ? user.tenant.slug : "";
   const fallback = useMemo(() => {
-    const r = readRememberedSchool();
-    return r ? `${TENDO_ORIGIN}/c/${r.slug}` : null;
-  }, []);
+    const slug = sessionSlug || readRememberedSchool()?.slug;
+    return slug ? `${TENDO_ORIGIN}/c/${slug}` : null;
+  }, [sessionSlug]);
   const link = clock && clock.eligible ? clock.link : null;
   return {
     staff,
@@ -202,7 +204,7 @@ export function useStaffClock(): StaffClockState {
     clock,
     moment: uid ? clockMoment(answer, nowMin, fallback) : { kind: "hidden" },
     nowMin,
-    link: link ?? (answer?.status === "unavailable" ? fallback : null),
+    link: link ?? (answer && answer.status !== "ok" ? fallback : null),
   };
 }
 
