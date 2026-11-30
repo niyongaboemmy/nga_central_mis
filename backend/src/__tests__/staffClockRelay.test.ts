@@ -180,7 +180,7 @@ describe("GET /home/clock and GET /tenant/find (routes)", () => {
   });
 
   it("a student or a parent is answered 'not staff' without asking Tendo", async () => {
-    for (const userType of ["STUDENT", "PARENT"]) {
+    for (const userType of ["STUDENT", "PARENT"] as const) {
       const id = await fixtures.createUser({ userType });
       const before = calls;
       const res = await request(app).get("/home/clock").set("Authorization", `Bearer ${fixtures.signToken(id)}`);
