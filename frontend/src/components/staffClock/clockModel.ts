@@ -38,7 +38,12 @@ export interface OpenClock {
   checkoutOpensAt: string | null;
   start: string;
   end: string;
-  today: { checkIn: string | null; checkOut: string | null; status: string | null; outStatus: string | null; minutesAtSchool: number } | null;
+  today: {
+    checkIn: string | null; checkOut: string | null; status: string | null; outStatus: string | null; minutesAtSchool: number;
+    checkInAt?: string | null; checkOutAt?: string | null; outClaim?: string | null;
+  } | null;
+  /** today's hours are the person's own (their calendar), not the school's */
+  ownHours?: boolean;
   week: ClockDay[];
   missedOut: { date: string; checkIn: string | null } | null;
   nextDay: { date: string; start: string | null } | null;

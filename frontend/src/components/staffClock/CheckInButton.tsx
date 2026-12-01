@@ -3,7 +3,9 @@ import { Check, Clock, LogOut } from "lucide-react";
 import { useToast } from "../../contexts/ToastContext";
 import { accent } from "../../design/surfaces";
 import { lateText, SOON_MIN, toMinutes } from "./clockModel";
-import { openCheckIn, useStaffClock } from "./useStaffClock";
+import { openCheckIn, useSecondTick, useStaffClock } from "./useStaffClock";
+import { liveDay, liveView } from "./liveDay";
+import { FORGOT_OPEN_EVENT } from "./ForgotCheckoutDialog";
 
 /**
  * Top-bar staff check-in: one button whose look follows the day.
@@ -17,7 +19,9 @@ import { openCheckIn, useStaffClock } from "./useStaffClock";
  * real tap (device, location, zone) and reports back.
  */
 const CheckInButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
-  const { moment, link, loading, staff, nowMin, clock } = useStaffClock();
+  const { moment, link, loading, staff, nowMin, clock, skewMs } = useStaffClock();
+  const nowMs = useSecondTick(staff) + skewMs;
+  const day = liveDay(clock, nowMs);
   const { showToast } = useToast();
 
   if (!staff) return null;
@@ -66,6 +70,39 @@ const CheckInButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => 
 
   const solid = `${base} ${compact ? "px-3" : "pl-3 pr-4"} bg-blue-600 text-white hover:bg-blue-700`;
   const quiet = `${base} ${compact ? "px-3" : "pl-3 pr-4"} border border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-gray-700/60 dark:text-gray-300 dark:hover:bg-gray-800/60 font-medium`;
+
+  // Live (to the second) from the day itself, when Tendo's answer is here.
+  if (day && !compact) {
+    const v = liveView(day);
+    const ping = (color: string) => (
+      <span className="relative flex h-2.5 w-2.5" aria-hidden>
+        <span className={`absolute inline-flex h-full w-full rounded-full opacity-75 motion-safe:animate-ping ${color}`} />
+        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${color}`} />
+      </span>
+    );
+    const k = day.kind;
+    const act = () => {
+      if (k === "forgot") window.dispatchEvent(new Event(FORGOT_OPEN_EVENT));
+      else if (k === "ready" || k === "soon" || k === "late") void go("in");
+      else if (k === "in" || k === "overtime") void go("out");
+      else void go();
+    };
+    const cls =
+      k === "late" ? `${base} pl-3 pr-4 border border-red-300 bg-red-50 text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/60 dark:text-red-100 dark:hover:bg-red-950`
+      : k === "forgot" ? `${base} pl-3 pr-4 border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100`
+      : k === "ready" || k === "soon" || k === "overtime" ? solid
+      : k === "in" || k === "locked" ? `${base} pl-3 ${k === "in" ? "pr-1" : "pr-4"} border border-emerald-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-emerald-800/60 dark:bg-emerald-950/20 dark:text-gray-200 font-medium`
+      : quiet;
+    const dot = k === "late" ? ping("bg-red-400") : k === "soon" || k === "forgot" ? ping("bg-amber-400") : k === "overtime" ? ping("bg-blue-200") : k === "in" || k === "locked" ? ping("bg-emerald-500") : null;
+    const label = k === "in" ? v.bar.replace(/ · Check out$/, "") : v.bar;
+    return (
+      <button type="button" onClick={act} className={`${cls} tabular-nums`} data-clock-state={k} title={day.startLabel && day.endLabel ? `Your hours today ${day.startLabel} – ${day.endLabel}` : undefined}>
+        {dot ?? (k === "done" || k === "claimed" ? <Check className="h-4 w-4 text-emerald-500" aria-hidden /> : <Clock className="h-4 w-4" aria-hidden />)}
+        <span>{label}</span>
+        {k === "in" && <span className="flex h-8 items-center rounded-full bg-gray-900 px-3 font-semibold text-white dark:bg-gray-100 dark:text-gray-900">Check out</span>}
+      </button>
+    );
+  }
 
   if (moment.kind === "not_in" || moment.kind === "unknown") {
     const s = moment.kind === "not_in" ? toMinutes(moment.start) : null;

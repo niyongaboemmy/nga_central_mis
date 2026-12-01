@@ -23,7 +23,8 @@ const good = {
   checkoutOpensAt: null,
   start: "07:30",
   end: "16:30",
-  today: { checkIn: "07:20", checkOut: null, status: "present", outStatus: null, minutesAtSchool: 22 },
+  today: { checkIn: "07:20", checkOut: null, status: "present", outStatus: null, minutesAtSchool: 22, checkInAt: "2026-11-30T05:20:00.000Z", checkOutAt: null, outClaim: null },
+  ownHours: true,
   week: [{ date: "2026-11-30", isToday: true, future: false, start: "07:30", end: "16:30", checkIn: "07:20", checkOut: null, status: "present" }],
   missedOut: null,
   nextDay: { date: "2026-12-01", start: "07:30" },
@@ -36,7 +37,8 @@ const good = {
 
 describe("sanitiseClock", () => {
   it("keeps a well-formed answer", () => {
-    expect(sanitiseClock(good)).toMatchObject({ eligible: true, open: true, next: "check_out", streak: 4, today: { checkIn: "07:20" }, week: [{ date: "2026-11-30" }] });
+    expect(sanitiseClock(good)).toMatchObject({ eligible: true, open: true, next: "check_out", streak: 4, ownHours: true, today: { checkIn: "07:20", checkInAt: "2026-11-30T05:20:00.000Z", outClaim: null }, week: [{ date: "2026-11-30" }] });
+    expect((sanitiseClock({ ...good, today: { ...good.today, checkInAt: "<script>", outClaim: "4pm" } }) as any).today).toMatchObject({ checkInAt: null, outClaim: null });
   });
 
   it("not staff stays not staff, whatever else is sent", () => {

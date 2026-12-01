@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../../services/api";
+import { getToken } from "../../utils/auth";
 import { useUser } from "../../contexts/UserContext";
 import { NGA_APPS } from "../apps/ngaApps";
 import { isNgaDesktop } from "../../desktop/ngaDesktop";
@@ -61,9 +62,12 @@ function load(uid: number): Promise<void> {
   emit();
   inflight = api
     .get("/home/clock")
-    .then((res) => {
+    .then(async (res) => {
       if (store.uid !== uid) return;
-      const answer: ClockAnswer | null = res.data?.data ?? null;
+      let answer: ClockAnswer | null = res.data?.data ?? null;
+      // The server could not read it (relay down, or Tendo refused the relayed call):
+      // ask Tendo straight from the browser with the same session (CORS allows Amashuri).
+      if (!answer || answer.status !== "ok") answer = (await readDirect()) ?? answer;
       const clock = answer?.clock;
       const serverNow = clock && clock.eligible && clock.open ? Date.parse(clock.serverNow) : NaN;
       store = { ...store, answer, loading: false, skewMs: Number.isFinite(serverNow) ? serverNow - Date.now() : store.skewMs };
@@ -81,6 +85,52 @@ function load(uid: number): Promise<void> {
       emit();
     });
   return inflight;
+}
+
+/** Tendo's clock-today read from the browser (fallback when /home/clock cannot read it). */
+async function readDirect(): Promise<ClockAnswer | null> {
+  const token = getToken();
+  if (!token) return null;
+  try {
+    const res = await fetch(`${TENDO_ORIGIN}/api/integration/clock-today`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null))?.data;
+    if (!data || typeof data.eligible !== "boolean") return null;
+    if (data.eligible && (typeof data.link !== "string" || !/^https?:\/\//.test(data.link))) return null;
+    return { status: "ok", clock: data as StaffClock };
+  } catch {
+    return null;
+  }
+}
+
+/** "I forgot to check out, I left at 16:30" -> Tendo stores a claim the office confirms. */
+export async function sendMissedCheckout(date: string, time: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const token = getToken();
+  if (!token) return { ok: false, message: "Sign in again, then try once more." };
+  try {
+    const res = await fetch(`${TENDO_ORIGIN}/api/integration/clock-missed-checkout`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ date, time }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) return { ok: false, message: body?.message || "Could not send your check-out time. Try again." };
+    refreshStaffClock();
+    return { ok: true };
+  } catch {
+    return { ok: false, message: "No connection. Try again in a moment." };
+  }
+}
+
+/** Re-render every second while the tab is visible (live counters). */
+export function useSecondTick(active = true): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const t = window.setInterval(() => document.visibilityState === "visible" && setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [active]);
+  return now;
 }
 
 export function refreshStaffClock(): void {
@@ -148,6 +198,8 @@ export async function openCheckIn(link: string, action?: "in" | "out"): Promise<
 }
 
 export interface StaffClockState {
+  /** server time minus device time */
+  skewMs: number;
   staff: boolean;
   loading: boolean;
   answer: ClockAnswer | null;
@@ -198,6 +250,7 @@ export function useStaffClock(): StaffClockState {
   }, [sessionSlug]);
   const link = clock && clock.eligible ? clock.link : null;
   return {
+    skewMs: store.skewMs,
     staff,
     loading: !!uid && (store.uid !== uid || store.loading),
     answer,
