@@ -40,7 +40,8 @@ export type StaffClock =
       checkoutOpensAt: string | null;
       start: string;
       end: string;
-      today: { checkIn: string | null; checkOut: string | null; status: string | null; outStatus: string | null; minutesAtSchool: number } | null;
+      today: { checkIn: string | null; checkOut: string | null; status: string | null; outStatus: string | null; minutesAtSchool: number; checkInAt: string | null; checkOutAt: string | null; outClaim: string | null } | null;
+      ownHours: boolean;
       week: ClockDay[];
       missedOut: { date: string; checkIn: string | null } | null;
       nextDay: { date: string; start: string | null } | null;
@@ -55,6 +56,7 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const NEXT = new Set(["check_in", "check_out", "done", "closed"]);
+const isoTime = (v: unknown): string | null => (typeof v === "string" && v.length <= 40 && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null);
 
 const str = (v: unknown, max: number): string | null => (typeof v === "string" && v.length <= max ? v : null);
 const time = (v: unknown): string | null => (typeof v === "string" && TIME.test(v) ? v : null);
@@ -89,8 +91,9 @@ export function sanitiseClock(raw: any): StaffClock | null {
     end: time(raw.end) ?? "",
     today:
       t && typeof t === "object"
-        ? { checkIn: time(t.checkIn), checkOut: time(t.checkOut), status: str(t.status, 20), outStatus: str(t.outStatus, 20), minutesAtSchool: int(t.minutesAtSchool, 24 * 60) }
+        ? { checkIn: time(t.checkIn), checkOut: time(t.checkOut), status: str(t.status, 20), outStatus: str(t.outStatus, 20), minutesAtSchool: int(t.minutesAtSchool, 24 * 60), checkInAt: isoTime(t.checkInAt), checkOutAt: isoTime(t.checkOutAt), outClaim: time(t.outClaim) }
         : null,
+    ownHours: bool(raw.ownHours),
     week: (Array.isArray(raw.week) ? raw.week : []).slice(0, 7).flatMap((d: any) => {
       const day = date(d?.date);
       return day

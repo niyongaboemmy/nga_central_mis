@@ -74,7 +74,7 @@ describe("staff check-in in Amashuri", () => {
     apiGet.mockResolvedValue({ data: { data: clock() } });
     const open = vi.spyOn(window, "open").mockReturnValue({} as Window);
     ui(<CheckInButton />);
-    const btn = await screen.findByRole("button", { name: /check in · 12 min late/i });
+    const btn = await screen.findByRole("button", { name: /check in · late 12:0\d/i });
     await userEvent.click(btn);
     expect(open).toHaveBeenCalledWith("https://tendo.amashuri.com/c/nga?do=in&from=amashuri", "amashuri-checkin");
     expect(await screen.findByText(/opening your check-in/i)).toBeTruthy();
@@ -84,11 +84,12 @@ describe("staff check-in in Amashuri", () => {
     apiGet.mockResolvedValue({ data: { data: clock({ next: "check_out", today: { checkIn: "07:20", checkOut: null, status: "present", outStatus: null, minutesAtSchool: 22 } }) } });
     const open = vi.spyOn(window, "open").mockReturnValue({} as Window);
     ui(<><CheckInButton /><YourDayCard /></>);
-    const top = await screen.findByRole("button", { name: /checked in since 07:20\. check out/i });
+    const top = await screen.findByRole("button", { name: /^in · 00:2\d:\d\dcheck out$/i });
     expect(screen.queryByRole("button", { name: /^check in/i })).toBeNull();
     await userEvent.click(top);
     expect(open).toHaveBeenLastCalledWith("https://tendo.amashuri.com/c/nga?do=out&from=amashuri", "amashuri-checkin");
     expect(screen.getByRole("heading", { name: "Checked in at 07:20" })).toBeTruthy();
+    expect(screen.getByText("Your day ends in")).toBeTruthy();
     expect(screen.getByText("3 days on time in a row")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Check out" }));
     expect(open).toHaveBeenLastCalledWith("https://tendo.amashuri.com/c/nga?do=out&from=amashuri", "amashuri-checkin");
@@ -114,15 +115,16 @@ describe("staff check-in in Amashuri", () => {
     apiGet.mockResolvedValue({ data: { data: clock() } });
     const open = vi.spyOn(window, "open").mockReturnValue({} as Window);
     ui(<CheckInAlert />);
-    expect(await screen.findByText("You need to check in")).toBeTruthy();
+    expect(await screen.findByText("You are late — check in now")).toBeTruthy();
+    expect(screen.getByText(/still counts for 08:4\d:\d\d/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Check in now" }));
     expect(open).toHaveBeenCalledWith("https://tendo.amashuri.com/c/nga?do=in&from=amashuri", "amashuri-checkin");
     await userEvent.click(screen.getByRole("button", { name: "Later" }));
-    expect(screen.queryByText("You need to check in")).toBeNull();
+    expect(screen.queryByText("You are late — check in now")).toBeNull();
   });
 
   it("no warning while on time or after checking in", async () => {
-    apiGet.mockResolvedValue({ data: { data: clock({ start: "08:00" }) } });
+    apiGet.mockResolvedValue({ data: { data: clock({ start: "09:00" }) } });
     const { container } = ui(<CheckInAlert />);
     await waitFor(() => expect(apiGet).toHaveBeenCalled());
     await act(async () => undefined);
@@ -157,7 +159,7 @@ describe("staff check-in in Amashuri", () => {
       window.dispatchEvent(new MessageEvent("message", { origin: "https://tendo.amashuri.com", data: { type: "amashuri:clock", action: "check_in", at: "07:43", status: "late" } }));
     });
     expect(await screen.findByText(/checked in at 07:43/i)).toBeTruthy();
-    expect(await screen.findByRole("button", { name: /checked in since 07:43/i })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^in · /i })).toBeTruthy();
 
     // A message from anywhere else is ignored.
     const calls = apiGet.mock.calls.length;
