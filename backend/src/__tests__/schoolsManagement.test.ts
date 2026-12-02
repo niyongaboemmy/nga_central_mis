@@ -131,6 +131,23 @@ describe("school records", () => {
     expect(img.headers["x-content-type-options"]).toBe("nosniff");
   });
 
+  it("strict tenancy: NGA's logo URL names the school, and an old URL without it still loads", async () => {
+    const up = await request(app).post(`/schools/${id}/logo`).set(auth(admin)).field("slot", "primary").attach("file", PNG, "logo.png");
+    expect(up.status).toBe(200);
+    const { setTenancyMode } = await import("../tenancy/context");
+    setTenancyMode("enforce");
+    try {
+      // Before the fix, a URL without ?tenant ran with no school in enforce mode and answered 500.
+      const old = await request(app).get(`/schools/${id}/logo/primary?v=1`);
+      expect(old.status).toBe(200);
+      expect(old.headers["content-type"]).toBe("image/png");
+      const { schoolLogoUrl } = await import("../controllers/schoolController");
+      expect(schoolLogoUrl("https://api.example", id, "primary", { tid: 1, slug: "nga" }, 7)).toBe(`https://api.example/schools/${id}/logo/primary?tenant=nga&v=7`);
+    } finally {
+      setTenancyMode(null);
+    }
+  });
+
   it("takes the letterhead footer as its own slot, and the branding lists it", async () => {
     const up = await request(app).post(`/schools/${id}/logo`).set(auth(admin)).field("slot", "footer").attach("file", PNG, "footer.png");
     expect(up.status).toBe(200);

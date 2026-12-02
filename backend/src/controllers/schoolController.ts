@@ -1,6 +1,7 @@
-import { PRIMARY_TENANT_ID, isTenantUsable, runWithTenant } from "../vendor/nga-tenancy";
+import { isTenantUsable, runWithTenant } from "../vendor/nga-tenancy";
 import { responseTenant } from "../tenancy/claims";
 import { findTenant } from "../tenancy/registry";
+import { primaryTenant } from "../tenancy/express";
 import { Request, Response } from "express";
 import { db } from "../db";
 import { School } from "../db/schema";
@@ -332,7 +333,10 @@ export function schoolLogoUrl(
   version?: number | null,
 ): string {
   const params = new URLSearchParams();
-  if (tenant && tenant.tid !== PRIMARY_TENANT_ID) params.set("tenant", tenant.slug);
+  // Always name the school, NGA included: the route is public (no token), and in strict
+  // tenancy mode a request without a school has none (the old "no tenant = NGA" fallback
+  // is gone), so an NGA logo URL without ?tenant answered 500 in every app (2026-12-02).
+  if (tenant) params.set("tenant", tenant.slug);
   if (version !== null && version !== undefined && Number.isFinite(version)) params.set("v", String(version));
   const q = params.toString();
   return `${base.replace(/\/$/, "")}/schools/${schoolId}/logo/${slot}${q ? `?${q}` : ""}`;
@@ -464,7 +468,11 @@ export const getSchoolLogo = async (req: Request, res: Response) => {
     (req as any).tenant = tenant;
     return runWithTenant(tenant, () => serveSchoolLogo(req, res));
   }
-  return serveSchoolLogo(req, res);
+  // No ?tenant: NGA (tenant 1) by design -- logo URLs minted before every URL named its
+  // school, and still stored by the other apps, keep working in strict mode.
+  const primary = await primaryTenant();
+  (req as any).tenant = primary;
+  return runWithTenant(primary, () => serveSchoolLogo(req, res));
 };
 
 const MIME: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png" };
