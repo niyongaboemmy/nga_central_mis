@@ -70,6 +70,11 @@ const PLATFORM_VIEW: PresetCap[] = [["PLATFORM_TENANTS_VIEW", "detail"]];
 const SIDE_PROJECTS_REVIEWER: PresetCap[] = [["SIDE_PROJECTS_VIEW", "detail"], "SIDE_PROJECTS_REVIEW", "SIDE_PROJECTS_CLASSIFY", "SIDE_PROJECTS_AI_SETUP"];
 const SIDE_PROJECTS_FULL: PresetCap[] = [...SIDE_PROJECTS_REVIEWER, "SIDE_PROJECTS_MANAGE_ANY"];
 
+// Parent Help Desk (PARENT_HELP_DESK_PLAN.md §5.4, decision D1): admins by default. Migration 151
+// seeds the same links for roles that already exist.
+const PARENT_DESK_WORK: PresetCap[] = [["PARENT_DESK_VIEW", "detail"], "PARENT_DESK_RESPOND", "PARENT_DESK_ASSIGN"];
+const PARENT_DESK_ADMIN: PresetCap[] = [...PARENT_DESK_WORK, "PARENT_DESK_MANAGE"];
+
 const MIS_PRESETS: PresetDef[] = [
   {
     key: "platform_owner",
@@ -80,7 +85,7 @@ const MIS_PRESETS: PresetDef[] = [
     scopes: ["PLATFORM"],
     maxHolders: 2,
     platformOnly: true,
-    caps: [...SIDE_PROJECTS_FULL, "AI_USE", "AI_POLICY_MANAGE", "AI_PERSONAL_PROVIDERS", "AI_EXTERNAL_CONNECT", "AI_PROVIDERS_MANAGE", "STAFF_COVER_MANAGE", ["EARLY_WARNING_VIEW", "detail"], "SAFEGUARDING_MANAGE", "OFFICE_HOURS_MANAGE_ANY", ["OFFICE_HOURS_VIEW", "detail"], "OFFICE_HOURS_CONFIGURE", "DESKTOP_TOOLS_CONFIGURE", "TOOLS_TRANSLATIONS_MANAGE", ["USAGE_INSIGHTS_VIEW", "summary"], 
+    caps: [...PARENT_DESK_ADMIN, "PARENT_DESK_SAFETY", ["PLATFORM_PARENT_DESK_VIEW", "detail"], "PLATFORM_PARENT_DESK_MANAGE", ...SIDE_PROJECTS_FULL, "AI_USE", "AI_POLICY_MANAGE", "AI_PERSONAL_PROVIDERS", "AI_EXTERNAL_CONNECT", "AI_PROVIDERS_MANAGE", "STAFF_COVER_MANAGE", ["EARLY_WARNING_VIEW", "detail"], "SAFEGUARDING_MANAGE", "OFFICE_HOURS_MANAGE_ANY", ["OFFICE_HOURS_VIEW", "detail"], "OFFICE_HOURS_CONFIGURE", "DESKTOP_TOOLS_CONFIGURE", "TOOLS_TRANSLATIONS_MANAGE", ["USAGE_INSIGHTS_VIEW", "summary"], 
       ...ACCESS_ADMIN,
       "ACCESS_ROLES_MANAGE",
       "ACCESS_RULES_MANAGE",
@@ -134,7 +139,7 @@ const MIS_PRESETS: PresetDef[] = [
     category: "Platform",
     scopes: ["PLATFORM"],
     platformOnly: true,
-    caps: [...PLATFORM_VIEW, "PLATFORM_SUPPORT_ACCESS"],
+    caps: [["PLATFORM_PARENT_DESK_VIEW", "detail"], ...PLATFORM_VIEW, "PLATFORM_SUPPORT_ACCESS"],
   },
   {
     key: "school_owner",
@@ -143,7 +148,7 @@ const MIS_PRESETS: PresetDef[] = [
     category: "Leadership",
     scopes: ["SCHOOL"],
     maxHolders: 2,
-    caps: [...SIDE_PROJECTS_FULL, 
+    caps: [...PARENT_DESK_ADMIN, "PARENT_DESK_SAFETY", ...SIDE_PROJECTS_FULL, 
       ...ACCESS_ADMIN,
       "ACCESS_ROLES_MANAGE",
       "ACCESS_RULES_MANAGE",
@@ -171,7 +176,7 @@ const MIS_PRESETS: PresetDef[] = [
     category: "Leadership",
     scopes: ["SCHOOL"],
     maxHolders: 1,
-    caps: [...SIDE_PROJECTS_FULL, "AI_USE", "AI_PERSONAL_PROVIDERS", "AI_EXTERNAL_CONNECT", "STAFF_COVER_MANAGE", ["EARLY_WARNING_VIEW", "detail"], "SAFEGUARDING_MANAGE", "OFFICE_HOURS_MANAGE_ANY", ["OFFICE_HOURS_VIEW", "detail"], "OFFICE_HOURS_CONFIGURE", "DESKTOP_TOOLS_CONFIGURE", ["USAGE_INSIGHTS_VIEW", "summary"], 
+    caps: [...PARENT_DESK_WORK, "PARENT_DESK_SAFETY", ...SIDE_PROJECTS_FULL, "AI_USE", "AI_PERSONAL_PROVIDERS", "AI_EXTERNAL_CONNECT", "STAFF_COVER_MANAGE", ["EARLY_WARNING_VIEW", "detail"], "SAFEGUARDING_MANAGE", "OFFICE_HOURS_MANAGE_ANY", ["OFFICE_HOURS_VIEW", "detail"], "OFFICE_HOURS_CONFIGURE", "DESKTOP_TOOLS_CONFIGURE", ["USAGE_INSIGHTS_VIEW", "summary"], 
       ...ACCESS_ADMIN,
       "ACCESS_ROLES_MANAGE",
       "ACCESS_RULES_MANAGE",
@@ -371,7 +376,7 @@ const MIS_PRESETS: PresetDef[] = [
     description: "Runs school operations. No marks or discipline access by default.",
     category: "Operations",
     scopes: ["SCHOOL"],
-    caps: ["AI_USE", "AI_PERSONAL_PROVIDERS", "AI_EXTERNAL_CONNECT", "OFFICE_HOURS_MANAGE_ANY", ["OFFICE_HOURS_VIEW", "summary"], "OFFICE_HOURS_CONFIGURE", "DESKTOP_TOOLS_CONFIGURE", "TOOLS_TRANSLATIONS_MANAGE",
+    caps: [...PARENT_DESK_ADMIN, "AI_USE", "AI_PERSONAL_PROVIDERS", "AI_EXTERNAL_CONNECT", "OFFICE_HOURS_MANAGE_ANY", ["OFFICE_HOURS_VIEW", "summary"], "OFFICE_HOURS_CONFIGURE", "DESKTOP_TOOLS_CONFIGURE", "TOOLS_TRANSLATIONS_MANAGE",
       ["USAGE_INSIGHTS_VIEW", "summary"],
       ...ACCESS_ADMIN,
       "VIEW_ACADEMICS",
@@ -446,7 +451,7 @@ const MIS_PRESETS: PresetDef[] = [
     description: "Safeguarding and communication oversight (restricted, audited).",
     category: "Welfare",
     scopes: ["SCHOOL"],
-    caps: ["SAFEGUARDING_MANAGE", "VIEW_LEADERSHIP_STRUCTURE", ["VIEW_ATTENDANCE", "summary"]],
+    caps: ["PARENT_DESK_SAFETY", "SAFEGUARDING_MANAGE", "VIEW_LEADERSHIP_STRUCTURE", ["VIEW_ATTENDANCE", "summary"]],
   },
   {
     key: "communications_officer",

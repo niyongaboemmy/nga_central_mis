@@ -50,7 +50,9 @@ export type NotificationKind =
   | "ai_key_problem"
   // Tenant management (services/tenantMgmt/notify.ts): platform staff and school owners.
   | "platform_event"
-  | "tenant_billing";
+  | "tenant_billing"
+  // Parent Help Desk (services/parentDesk/notify.ts): a parent's case for the school / central team.
+  | "parent_case";
 
 export interface NotifyUserInput {
   userId: number;
@@ -85,7 +87,8 @@ export interface NotifyUserInput {
     | "platform_application"
     | "platform_invoice"
     | "platform_payment"
-    | "tenant";
+    | "tenant"
+    | "parent_case";
   subjectId: number;
   actorId?: number;
 }

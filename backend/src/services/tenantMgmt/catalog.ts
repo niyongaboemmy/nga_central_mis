@@ -147,6 +147,8 @@ export const PLATFORM_CAPS = {
   packages: "PLATFORM_PACKAGES_MANAGE",
   support: "PLATFORM_SUPPORT_ACCESS",
   audit: "PLATFORM_AUDIT_VIEW",
+  parentDesk: "PLATFORM_PARENT_DESK_VIEW",
+  parentDeskManage: "PLATFORM_PARENT_DESK_MANAGE",
 } as const;
 
 export type PlatformCap = (typeof PLATFORM_CAPS)[keyof typeof PLATFORM_CAPS];

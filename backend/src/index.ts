@@ -178,6 +178,13 @@ if (config.nodeEnv !== "test" && process.env.REMINDERS_SCHEDULER !== "false") {
     .then(({ startReminderScheduler }) => startReminderScheduler())
     .catch((error) => logger.error("[reminders] scheduler failed to start", { error }));
 }
+// Parent Help Desk sweep (services/parentDesk/sweep.ts): overdue notices, auto-escalation,
+// auto-close, anonymisation, delivery retries. Control plane only; PARENT_DESK_SWEEP=false stops it.
+if (config.nodeEnv !== "test") {
+  import("./services/parentDesk/sweep")
+    .then(({ startParentDeskScheduler }) => startParentDeskScheduler())
+    .catch((error) => logger.error("[parentDesk] scheduler failed to start", { error }));
+}
 // Tenant management daily jobs (MULTI_TENANCY_TENANT_MANAGEMENT_PLAN.md §6.7-6.8): renewals,
 // GRACE / SUSPENDED moves, retention digest, application expiry, usage fan-out.
 // Control plane only; TENANT_MGMT_JOBS=false switches it off.

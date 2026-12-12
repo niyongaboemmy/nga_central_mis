@@ -39,6 +39,7 @@
     "jsonwebtoken": "^9.0.2",
     "jszip": "^3.10.1",
     "katex": "^0.16.47",
+    "libphonenumber-js": "^1.13.18",
     "mammoth": "^1.11.0",
     "maxmind": "^4.3.29",
     "multer": "^2.0.2",
