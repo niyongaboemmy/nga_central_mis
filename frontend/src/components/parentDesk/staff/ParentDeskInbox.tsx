@@ -49,6 +49,18 @@ const ParentDeskInbox: React.FC = () => {
     return () => window.clearInterval(t);
   }, [loadSummary]);
 
+  // The tab title carries the count of new cases, like a mail client.
+  useEffect(() => {
+    const before = document.title;
+    return () => {
+      document.title = before;
+    };
+  }, []);
+  useEffect(() => {
+    const n = summary?.new ?? 0;
+    document.title = `${n ? `(${n}) ` : ""}Parent Help Desk · Amashuri`;
+  }, [summary?.new]);
+
   const exportCsv = async () => {
     setExporting(true);
     try {

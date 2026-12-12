@@ -3,11 +3,14 @@
  * What each person may do comes from the server (`can`, `nextStatuses`, `replyStatuses`):
  * this screen only shows those actions.
  */
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowUpRight,
+  Eye,
+  FileText,
+  PenLine,
   ChevronLeft,
   ChevronRight,
   MoreHorizontal,
@@ -39,8 +42,36 @@ import {
   type CaseDetailView,
   type CaseStatus,
   type DeskApi,
+  type DeskTemplate,
   type Priority,
 } from "../../../api/parentDesk";
+import type { Viewer } from "./useDeskLive";
+
+/** Unsent replies survive switching cases and reloads (this browser only). */
+const DRAFT_KEY = (id: number) => `amashuri.parentDesk.draft.${id}`;
+const readDraft = (id: number) => {
+  try {
+    return localStorage.getItem(DRAFT_KEY(id)) ?? "";
+  } catch {
+    return "";
+  }
+};
+const writeDraft = (id: number, text: string) => {
+  try {
+    if (text.trim()) localStorage.setItem(DRAFT_KEY(id), text);
+    else localStorage.removeItem(DRAFT_KEY(id));
+  } catch {
+    /* private mode */
+  }
+};
+/** Saved replies are loaded once per desk and shared by every case. */
+const templateCache = new WeakMap<object, Promise<DeskTemplate[]>>();
+const fill = (body: string, c: CaseDetailView) =>
+  body
+    .replace(/\{parent\}/g, c.parentName.split(" ")[0] || c.parentName)
+    .replace(/\{children\}/g, c.students.map((x) => x.name).join(", "))
+    .replace(/\{reference\}/g, c.reference)
+    .replace(/\{school\}/g, c.schoolName);
 import { Avatar, OverdueChip, PriorityChip, STATUS_META, StatusChip, btn, card, cx, dueText, field, when } from "./deskUi";
 
 const REL: Record<string, string> = { MOTHER: "Mother", FATHER: "Father", GUARDIAN: "Guardian", OTHER: "Other" };
@@ -58,21 +89,86 @@ const CaseDetail: React.FC<{
   onOpen?: (id: number) => void;
   /** Where this case sits in the list, for the previous / next arrows. */
   nav?: { index: number; total: number; prev?: () => void; next?: () => void };
-}> = ({ desk, scope, id, categories, onBack, onChanged, onOpen, nav }) => {
+  /** Goes up when the live stream says this case changed: reload it quietly. */
+  liveTick?: number;
+  /** Other staff on this case right now. */
+  viewers?: Viewer[];
+}> = ({ desk, scope, id, categories, onBack, onChanged, onOpen, nav, liveTick = 0, viewers }) => {
   const { showToast } = useToast();
   const [c, setC] = useState<CaseDetailView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [mode, setMode] = useState<"reply" | "note">("reply");
-  const [text, setText] = useState("");
+  const [text, setTextState] = useState(() => readDraft(id));
   const [after, setAfter] = useState<CaseStatus | "">("");
   const [panel, setPanel] = useState<Panel>(null);
+  // Phones: the composer stays a one-line bar until tapped, so the case has the screen.
+  const [composing, setComposing] = useState(() => !!readDraft(id));
+  const compact = useCompactScreen();
+  const [templates, setTemplates] = useState<DeskTemplate[] | null>(null);
+  const [pickTpl, setPickTpl] = useState(false);
+  const typedAt = useRef(0);
+  const typingSent = useRef(false);
+  const setText = (v: string) => {
+    setTextState(v);
+    if (mode === "reply") writeDraft(id, v);
+    typedAt.current = Date.now();
+    if (!typingSent.current && v.trim()) {
+      typingSent.current = true;
+      void desk.presence(id, { typing: true }).catch(() => undefined);
+    }
+  };
+
+  // Presence: say we are here every 15 s (and whether we are typing); leave when closing.
+  useEffect(() => {
+    const beat = () => {
+      const typing = Date.now() - typedAt.current < 8_000;
+      typingSent.current = typing;
+      void desk.presence(id, { typing }).catch(() => undefined);
+    };
+    beat();
+    const t = window.setInterval(() => document.visibilityState === "visible" && beat(), 15_000);
+    return () => {
+      window.clearInterval(t);
+      void desk.presence(id, { leave: true }).catch(() => undefined);
+    };
+  }, [desk, id]);
+
+  // Someone else changed this case: reload it without the skeleton, keeping what is typed.
+  const firstTick = useRef(liveTick);
+  useEffect(() => {
+    if (liveTick === firstTick.current) return;
+    let gone = false;
+    desk
+      .detail(id)
+      .then((d) => !gone && setC(d))
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [desk, id, liveTick]);
+
+  const openTemplates = async () => {
+    setPickTpl((v) => !v);
+    if (templates) return;
+    let p = templateCache.get(desk);
+    if (!p) {
+      p = desk.templates();
+      templateCache.set(desk, p);
+      p.catch(() => templateCache.delete(desk));
+    }
+    try {
+      setTemplates(await p);
+    } catch {
+      setTemplates([]);
+      showToast("Couldn't load the saved replies.", "error");
+    }
+  };
 
   useEffect(() => {
     let gone = false;
     setC(null);
     setError(null);
-    setText("");
     setAfter("");
     setPanel(null);
     desk
@@ -81,6 +177,7 @@ const CaseDetail: React.FC<{
         if (gone) return;
         setC(d);
         setMode(d.can.reply ? "reply" : "note");
+        if (!d.can.reply) setTextState("");
       })
       .catch((e) => !gone && setError(e?.message || "Couldn't open this case."));
     return () => {
@@ -136,8 +233,11 @@ const CaseDetail: React.FC<{
         ? await run("send", { action: "note", text: t }, "Note added")
         : await run("send", { action: "reply", text: t, ...(after ? { status: after } : {}) }, after === "RESOLVED" ? "Resolved and sent to the parent" : "Reply sent to the parent");
     if (ok) {
-      setText("");
+      setTextState("");
+      writeDraft(id, "");
+      typedAt.current = 0;
       setAfter("");
+      setComposing(false);
     }
   };
 
@@ -156,7 +256,7 @@ const CaseDetail: React.FC<{
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col" {...swipeBack(onBack)}>
       {/* toolbar */}
       <div className="flex min-h-[56px] items-center gap-1 border-b border-slate-100 px-2 py-2 dark:border-gray-800 sm:px-3">
         {onBack && (
@@ -184,6 +284,26 @@ const CaseDetail: React.FC<{
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden border-b border-slate-100 px-3 pb-3 dark:border-gray-800 sm:px-5">
             <PanelBody panel={panel} c={c} busy={busy} run={run} close={() => setPanel(null)} categories={categories} />
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {!!viewers?.length && (
+          <motion.p
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            role="status"
+            className="flex items-center gap-2 overflow-hidden border-b border-amber-100 bg-amber-50 px-4 py-1.5 text-xs font-medium text-amber-900 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-100"
+          >
+            {viewers.some((v) => v.typing) ? <PenLine className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+            <span className="truncate">
+              {viewers.map((v) => v.name).join(", ")}{" "}
+              {viewers.some((v) => v.typing)
+                ? `${viewers.length === 1 ? "is" : "are"} writing a reply. Check before you answer.`
+                : `${viewers.length === 1 ? "is" : "are"} also looking at this case.`}
+            </span>
+          </motion.p>
         )}
       </AnimatePresence>
 
@@ -272,26 +392,96 @@ const CaseDetail: React.FC<{
       </div>
 
       {/* composer */}
-      {(c.can.reply || c.can.note) && !c.anonymised && (
+      {(c.can.reply || c.can.note) && !c.anonymised && compact && !composing && (
+        <div className="border-t border-slate-100 bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-900">
+          <button
+            type="button"
+            onClick={() => setComposing(true)}
+            className="flex h-11 w-full items-center gap-2 rounded-full border border-slate-200 px-4 text-left text-sm text-slate-500 dark:border-gray-700 dark:text-gray-400"
+          >
+            {c.can.reply ? <Send className="h-4 w-4 text-blue-600" aria-hidden /> : <StickyNote className="h-4 w-4" aria-hidden />}
+            {c.can.reply ? `Reply to ${c.parentName.split(" ")[0]}` : "Add an internal note"}
+          </button>
+        </div>
+      )}
+      {(c.can.reply || c.can.note) && !c.anonymised && (!compact || composing) && (
         <div className="border-t border-slate-100 bg-white px-3 py-3 dark:border-gray-800 dark:bg-gray-900 sm:px-5">
           <div className={cx("mx-auto max-w-5xl rounded-2xl border p-2 transition-colors", mode === "note" ? "border-dashed border-slate-300 bg-slate-50 dark:border-gray-600 dark:bg-gray-950/40" : "border-slate-200 focus-within:border-blue-500 dark:border-gray-700")}>
             <div role="tablist" aria-label="Message type" className="flex gap-1">
               {c.can.reply && (
-                <button type="button" role="tab" aria-selected={mode === "reply"} onClick={() => setMode("reply")} className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", mode === "reply" ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100 dark:text-gray-300 dark:hover:bg-gray-800")}>
+                <button type="button" role="tab" aria-selected={mode === "reply"} onClick={() => (setMode("reply"), setTextState(readDraft(id)))} className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", mode === "reply" ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100 dark:text-gray-300 dark:hover:bg-gray-800")}>
                   <Send className="h-3.5 w-3.5" aria-hidden /> Reply to parent
                 </button>
               )}
               {c.can.note && (
-                <button type="button" role="tab" aria-selected={mode === "note"} onClick={() => setMode("note")} className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", mode === "note" ? "bg-slate-800 text-white dark:bg-gray-200 dark:text-gray-900" : "text-slate-600 hover:bg-slate-100 dark:text-gray-300 dark:hover:bg-gray-800")}>
+                <button type="button" role="tab" aria-selected={mode === "note"} onClick={() => (setMode("note"), setTextState(""))} className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", mode === "note" ? "bg-slate-800 text-white dark:bg-gray-200 dark:text-gray-900" : "text-slate-600 hover:bg-slate-100 dark:text-gray-300 dark:hover:bg-gray-800")}>
                   <StickyNote className="h-3.5 w-3.5" aria-hidden /> Internal note
                 </button>
               )}
+              <span className="ml-auto flex items-center gap-0.5">
+                {mode === "reply" && (
+                  <button
+                    type="button"
+                    onClick={() => void openTemplates()}
+                    aria-expanded={pickTpl}
+                    title="Insert a saved reply"
+                    className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", pickTpl ? "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-200" : "text-slate-600 hover:bg-slate-100 dark:text-gray-300 dark:hover:bg-gray-800")}
+                  >
+                    <FileText className="h-3.5 w-3.5" aria-hidden /> Saved replies
+                  </button>
+                )}
+                <button type="button" onClick={() => setComposing(false)} aria-label="Hide the reply box" title="Hide the reply box" className={cx("grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800", !compact && "hidden")}>
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+              </span>
             </div>
+            <AnimatePresence>
+              {pickTpl && mode === "reply" && (
+                <motion.ul
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  aria-label="Saved replies"
+                  className="mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-100 dark:border-gray-800"
+                >
+                  {templates === null ? (
+                    <li className="space-y-2 p-3" aria-busy="true">
+                      <div className="h-3 w-1/3 animate-pulse rounded-full bg-slate-100 dark:bg-gray-700" />
+                      <div className="h-3 w-2/3 animate-pulse rounded-full bg-slate-100 dark:bg-gray-700" />
+                    </li>
+                  ) : !templates.length ? (
+                    <li className="p-3 text-xs text-slate-500">No saved replies yet.</li>
+                  ) : (
+                    templates.map((t) => (
+                      <li key={t.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const body = fill(t.body, c);
+                            setText(text.trim() ? `${text.trimEnd()}\n\n${body}` : body);
+                            setPickTpl(false);
+                            showToast(`“${t.title}” added. Check it before sending.`, "info");
+                          }}
+                          className="block w-full rounded-full px-3 py-2 text-left hover:bg-blue-50 focus:bg-blue-50 focus:outline-none dark:hover:bg-blue-500/10 dark:focus:bg-blue-500/10"
+                        >
+                          <span className="flex items-center gap-1.5 text-sm font-medium text-slate-900 dark:text-white">
+                            {t.title}
+                            {t.builtIn && <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-semibold text-slate-500 dark:bg-gray-800 dark:text-gray-400">Amashuri</span>}
+                          </span>
+                          <span className="block truncate text-xs text-slate-500 dark:text-gray-400">{fill(t.body, c)}</span>
+                        </button>
+                      </li>
+                    ))
+                  )}
+                </motion.ul>
+              )}
+            </AnimatePresence>
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && void send()}
               rows={text ? 4 : 2}
+              autoFocus={compact && composing}
               maxLength={2000}
               aria-label={mode === "reply" ? "Reply to the parent" : "Internal note"}
               placeholder={mode === "reply" ? `Write to ${c.parentName.split(" ")[0]} — they get it by e-mail${c.contactPref === "SMS" ? " and SMS" : ""}` : "Only staff see notes"}
@@ -308,7 +498,7 @@ const CaseDetail: React.FC<{
                   ))}
                 </div>
               ) : (
-                <span className="text-xs text-slate-500 dark:text-gray-400">{mode === "note" ? <><Lock className="mr-1 inline h-3 w-3" aria-hidden />Never sent to the parent</> : ""}</span>
+                <span className="text-xs text-slate-500 dark:text-gray-400">{mode === "note" ? <><Lock className="mr-1 inline h-3 w-3" aria-hidden />Never sent to the parent</> : text.trim() ? "Draft kept on this device" : ""}</span>
               )}
               <button type="button" className={btn.primary} disabled={!!busy || !text.trim()} onClick={() => void send()} title="Send (⌘/Ctrl + Enter)">
                 {busy === "send" ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden /> : mode === "reply" ? <Send className="h-4 w-4" aria-hidden /> : <StickyNote className="h-4 w-4" aria-hidden />}
@@ -698,6 +888,43 @@ const Timeline: React.FC<{ c: CaseDetailView }> = ({ c }) => {
     </section>
   );
 };
+
+/** Phones, upright or sideways: the reply box folds into a one-line bar there. */
+const COMPACT = "(max-width: 639px), (max-height: 520px)";
+function useCompactScreen() {
+  const get = () => typeof window !== "undefined" && !!window.matchMedia?.(COMPACT).matches;
+  const [on, setOn] = useState(get);
+  useEffect(() => {
+    const m = window.matchMedia?.(COMPACT);
+    if (!m) return;
+    const f = () => setOn(m.matches);
+    m.addEventListener?.("change", f);
+    return () => m.removeEventListener?.("change", f);
+  }, []);
+  return on;
+}
+
+/** Swipe right from the left part of the screen to go back to the list (phones). */
+function swipeBack(onBack?: () => void) {
+  if (!onBack) return {};
+  let x0 = 0;
+  let y0 = 0;
+  let on = false;
+  return {
+    onTouchStart: (e: React.TouchEvent) => {
+      const t = e.touches[0];
+      on = window.innerWidth < 1024 && t.clientX < 80;
+      x0 = t.clientX;
+      y0 = t.clientY;
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      if (!on) return;
+      on = false;
+      const t = e.changedTouches[0];
+      if (t.clientX - x0 > 80 && Math.abs(t.clientY - y0) < 60) onBack();
+    },
+  };
+}
 
 export default CaseDetail;
 

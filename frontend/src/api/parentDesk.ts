@@ -1,4 +1,4 @@
-import api from "../services/api";
+import api, { API_BASE_URL } from "../services/api";
 import { onboardingApi } from "./tenantMgmt";
 
 /**
@@ -96,6 +96,10 @@ export interface ParentCaseView {
   category: string;
   categoryKey?: string;
   subject: string;
+  /** What the parent wrote, and the children named on this case. */
+  description?: string;
+  students?: string[];
+  urgent?: boolean;
   status: CaseStatus;
   statusLabel: string;
   createdAt: string;
@@ -253,7 +257,23 @@ export interface CaseFilter {
   escalated?: string;
   q?: string;
   tid?: string;
+  /** priority (default), newest, oldest, due, updated */
+  sort?: string;
 }
+
+/** A saved reply. Built-in ones (string ids) come with every school and cannot be changed. */
+export interface DeskTemplate {
+  id: number | string;
+  title: string;
+  body: string;
+  builtIn: boolean;
+}
+
+/** What the live stream says: only ids and kinds, the client refetches what it may see. */
+export type DeskLiveMessage =
+  | { type: "hello" }
+  | { type: "case"; id: number; tid: number | null; kind: string; actorKind: string; actorUserId: number | null; at: string }
+  | { type: "presence"; id: number; viewers: Array<{ userId: number; name: string; typing: boolean }> };
 
 export interface DeskSettings {
   enabled: boolean;
@@ -279,6 +299,10 @@ export type ActionBody =
   | { action: "return"; reason: string };
 
 const deskOf = (base: string) => ({
+  liveTicket: async () => (await unwrap<{ ticket: string }>(api.post(`${base}/live/ticket`))).ticket,
+  streamUrl: (ticket: string) => `${API_BASE_URL}${base}/live?ticket=${encodeURIComponent(ticket)}`,
+  presence: (id: number, body: { typing?: boolean; leave?: boolean }) => unwrap<null>(api.post(`${base}/cases/${id}/presence`, body)),
+  templates: () => unwrap<DeskTemplate[]>(api.get(`${base}/templates`)),
   cases: (f: CaseFilter = {}) => unwrap<{ cases: CaseRowView[]; restricted: number }>(api.get(`${base}/cases`, { params: f })),
   detail: (id: number) => unwrap<CaseDetailView>(api.get(`${base}/cases/${id}`)),
   act: ({ action, ...body }: ActionBody, id: number) => unwrap<CaseDetailView>(api.post(`${base}/cases/${id}/${action}`, body)),
@@ -303,6 +327,9 @@ export const schoolDesk = {
     unwrap<Array<{ id: number; name: string; exact: boolean }>>(api.get(`/school/parent-desk/cases/${id}/students/${position}/suggestions`)),
   settings: () => unwrap<DeskSettings>(api.get("/school/parent-desk/settings")),
   saveSettings: (s: Partial<DeskSettings>) => unwrap<DeskSettings>(api.put("/school/parent-desk/settings", s)),
+  createTemplate: (t: { title: string; body: string }) => unwrap<DeskTemplate[]>(api.post("/school/parent-desk/templates", t)),
+  updateTemplate: (id: number, t: { title: string; body: string }) => unwrap<DeskTemplate[]>(api.put(`/school/parent-desk/templates/${id}`, t)),
+  deleteTemplate: (id: number) => unwrap<DeskTemplate[]>(api.delete(`/school/parent-desk/templates/${id}`)),
 };
 
 export const platformDesk = {

@@ -3,14 +3,14 @@
  * its progress, the school's replies, and a box to answer (or reopen within 14 days).
  * amashuri.com/p/<token> (the SMS/e-mail short link) lands here with the reference filled in.
  */
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Check, KeyRound, LogOut, Mail, RefreshCw, Send, School } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, ChevronDown, Copy, Info, KeyRound, LogOut, Mail, MessagesSquare, RefreshCw, Send, School, UserRound } from "lucide-react";
 import { useToast } from "../../../contexts/ToastContext";
 import { DeskError, publicDesk, type ParentCaseView } from "../../../api/parentDesk";
 import { checkEmail } from "./rules";
-import { Counter, Field, PublicFrame, Spin, StepCard, btn, cx, input } from "./ui";
+import { Counter, Field, PublicFrame, Spin, StepCard, Tip, btn, cx, input } from "./ui";
 import { DeskLangProvider, errorText, systemText, useDeskText } from "./i18n";
 import LanguagePrompt from "./LanguagePrompt";
 import { whenIn } from "./DoneView";
@@ -124,7 +124,18 @@ const TrackView: React.FC = () => {
 
   if (cases && unlocked)
     return (
-      <PublicFrame rail={rail}>
+      <PublicFrame
+        rail={
+          <div className="flex h-full flex-col gap-8">
+            {cases.length > 1 ? <CaseRail cases={cases} active={active} setActive={setActive} /> : rail}
+            {cases.length > 1 && (
+              <Link to="/parents" className="inline-flex items-center gap-1.5 rounded-full text-sm font-semibold text-blue-700 underline-offset-4 hover:underline dark:text-blue-300">
+                <ArrowLeft className="h-4 w-4" aria-hidden /> {t.raiseNew}
+              </Link>
+            )}
+          </div>
+        }
+      >
         <CasesView cases={cases} active={active} setActive={setActive} unlocked={unlocked} onChange={setCases} onLeave={leave} onRefresh={() => open(unlocked.reference, unlocked.code, true).then(() => showToast(t.updated, "success"))} />
       </PublicFrame>
     );
@@ -276,6 +287,84 @@ const ForgotCode: React.FC<{ reference: string; onBack: () => void }> = ({ refer
   );
 };
 
+/** Status colours for the parent: blue while the school works, amber when it waits for them. */
+const TONE: Record<string, string> = {
+  RECEIVED: "bg-blue-50 text-blue-700 ring-blue-200 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/30",
+  UNDER_REVIEW: "bg-blue-50 text-blue-700 ring-blue-200 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-500/30",
+  IN_PROGRESS: "bg-teal-50 text-teal-700 ring-teal-200 dark:bg-teal-500/10 dark:text-teal-300 dark:ring-teal-500/30",
+  AWAITING_PARENT: "bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30",
+  RESOLVED: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30",
+  CLOSED: "bg-gray-100 text-gray-600 ring-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700",
+  REJECTED: "bg-gray-100 text-gray-600 ring-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700",
+};
+const StatusPill: React.FC<{ status: string; label: string; className?: string }> = ({ status, label, className }) => (
+  <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset", TONE[status] ?? TONE.RECEIVED, className)}>
+    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />
+    {label}
+  </span>
+);
+const SchoolMark: React.FC<{ c: ParentCaseView; size?: string }> = ({ c, size = "h-11 w-11" }) =>
+  c.school.logoUrl ? (
+    <img src={c.school.logoUrl} alt="" className={cx(size, "shrink-0 rounded-full border border-slate-200 bg-white object-contain p-0.5 dark:border-gray-700")} />
+  ) : (
+    <span className={cx(size, "inline-flex shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300")} aria-hidden>
+      <School className="h-5 w-5" />
+    </span>
+  );
+
+/** The parent's own words, folded when long. */
+const Description: React.FC<{ text: string }> = ({ text }) => {
+  const { t } = useDeskText();
+  const long = text.length > 420 || text.split("\n").length > 7;
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <p className={cx("whitespace-pre-line break-words text-sm leading-relaxed text-slate-800 dark:text-gray-200", long && !open && "line-clamp-6")}>{text}</p>
+      {long && (
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-1.5 inline-flex min-h-[32px] items-center gap-1 rounded-full text-sm font-semibold text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300">
+          {open ? t.showLess : t.showMore}
+          <ChevronDown className={cx("h-4 w-4 transition-transform", open && "rotate-180")} aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+};
+
+/** The list of cases on the left rail (desktop) when one code opens several schools. */
+export const CaseRail: React.FC<{ cases: ParentCaseView[]; active: number; setActive: (i: number) => void }> = ({ cases, active, setActive }) => {
+  const { t } = useDeskText();
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">{t.yourCases}</p>
+      <ul className="mt-3 space-y-1.5" role="tablist" aria-label={t.yourCases} aria-orientation="vertical">
+        {cases.map((x, i) => (
+          <li key={x.reference}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={i === active}
+              onClick={() => setActive(i)}
+              className={cx(
+                "flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+                i === active ? "bg-blue-50 dark:bg-blue-500/10" : "hover:bg-slate-100 dark:hover:bg-gray-800",
+              )}
+            >
+              <SchoolMark c={x} size="h-9 w-9" />
+              <span className="min-w-0 flex-1">
+                <span className={cx("block truncate text-sm font-semibold", i === active && "text-blue-800 dark:text-blue-200")}>{x.school.name}</span>
+                <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-gray-400">
+                  {x.reference} · {t.status[x.status] ?? x.statusLabel}
+                </span>
+              </span>
+              {x.status === "AWAITING_PARENT" && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" aria-label={t.needsReply} />}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
 const CasesView: React.FC<{
   cases: ParentCaseView[];
   active: number;
@@ -294,8 +383,15 @@ const CasesView: React.FC<{
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stage = stageOf(c);
-  const events = useMemo(() => [...c.events].reverse(), [c.events]);
+  const ended = c.status === "CLOSED" || c.status === "REJECTED";
+  const listEnd = useRef<HTMLDivElement>(null);
+  const topic = (c.categoryKey && t.categories[c.categoryKey]) || c.category;
+  const statusText = t.status[c.status] ?? c.statusLabel;
+  const messages = c.events.filter((e) => e.kind !== "STATUS" && e.kind !== "RECEIVED" && e.text).length;
   useEffect(() => (setText(""), setError(null)), [active]);
+  useEffect(() => {
+    listEnd.current?.scrollIntoView?.({ block: "end" });
+  }, [active, c.events.length]);
 
   const reply = async () => {
     const body = text.trim();
@@ -314,140 +410,272 @@ const CasesView: React.FC<{
       setSending(false);
     }
   };
+  const copyRef = async () => {
+    try {
+      await navigator.clipboard.writeText(c.reference);
+      showToast(t.refCopied, "success");
+    } catch {
+      showToast(t.copyFail, "error");
+    }
+  };
+  const refresh = () => {
+    setRefreshing(true);
+    void onRefresh().finally(() => setRefreshing(false));
+  };
+
+  const banner = c.status === "AWAITING_PARENT"
+    ? t.waitingYou
+    : c.status === "RESOLVED"
+      ? t.resolved(c.reopenUntil ? whenIn(lang, c.reopenUntil, { day: "numeric", month: "short" }) : null)
+      : ended
+        ? t.isClosed
+        : c.answered
+          ? t.working
+          : c.dueAt
+            ? t.dueBy(when(c.dueAt))
+            : t.soonReply;
+
+  const detail = (label: string, value: React.ReactNode) => (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium text-slate-500 dark:text-gray-400">{label}</dt>
+      <dd className="mt-0.5 break-words text-sm font-medium text-slate-900 dark:text-gray-100">{value}</dd>
+    </div>
+  );
 
   return (
-    <StepCard
-      title={c.subject}
-      kicker={`${c.reference} · ${(c.categoryKey && t.categories[c.categoryKey]) || c.category}`}
-      aside={
-        <div className="flex shrink-0 gap-1">
-          <button type="button" className={btn.icon} aria-label={t.refresh} disabled={refreshing} onClick={() => (setRefreshing(true), void onRefresh().finally(() => setRefreshing(false)))}>
-            {refreshing ? <Spin /> : <RefreshCw className="h-4 w-4" aria-hidden />}
-          </button>
-          <button type="button" className={btn.icon} aria-label={t.leave} onClick={onLeave}>
-            <LogOut className="h-4 w-4" aria-hidden />
-          </button>
-        </div>
-      }
-    >
-      <div className="grid gap-6 lg:h-full lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <div className="space-y-4">
-          {cases.length > 1 && (
-            <div role="tablist" aria-label={t.yourCases} className="flex flex-wrap gap-2">
-              {cases.map((x, i) => (
-                <button
-                  key={x.reference}
-                  role="tab"
-                  aria-selected={i === active}
-                  onClick={() => setActive(i)}
-                  className={cx(
-                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
-                    i === active ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-700 hover:border-blue-300 dark:border-gray-700 dark:text-gray-200",
-                  )}
-                >
-                  <School className="h-3.5 w-3.5" aria-hidden /> {x.school.name}
-                  {x.status === "AWAITING_PARENT" && <span className={cx("h-2 w-2 rounded-full", i === active ? "bg-white" : "bg-blue-600")} aria-label={t.needsReply} />}
-                </button>
-              ))}
+    <section className="flex min-h-0 flex-1 flex-col bg-white dark:bg-gray-900 lg:overflow-hidden lg:rounded-2xl lg:border lg:border-slate-200 lg:dark:border-gray-800">
+      {/* Header: who, what, where it stands, and the two page actions. */}
+      <header className="border-b border-slate-100 px-4 pb-4 pt-5 dark:border-gray-800 sm:px-6 lg:px-8 lg:pt-6">
+        {cases.length > 1 && (
+          <div role="tablist" aria-label={t.yourCases} className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:hidden">
+            {cases.map((x, i) => (
+              <button
+                key={x.reference}
+                type="button"
+                role="tab"
+                aria-selected={i === active}
+                onClick={() => setActive(i)}
+                className={cx(
+                  "inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+                  i === active ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-700 dark:border-gray-700 dark:text-gray-200",
+                )}
+              >
+                {x.school.name}
+                {x.status === "AWAITING_PARENT" && <span className={cx("h-2 w-2 rounded-full", i === active ? "bg-white" : "bg-amber-500")} aria-label={t.needsReply} />}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="flex items-start gap-3 sm:gap-4">
+          <SchoolMark c={c} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <StatusPill status={c.status} label={statusText} />
+              {c.urgent && <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700 ring-1 ring-inset ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30">{t.urgent}</span>}
+              <span className="inline-flex items-center gap-0.5 font-mono text-xs text-slate-500 dark:text-gray-400">
+                {c.reference}
+                <Tip label={t.copyRef}>
+                  <button type="button" onClick={() => void copyRef()} aria-label={t.copyRef} className="inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-gray-800">
+                    <Copy className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                </Tip>
+              </span>
             </div>
-          )}
-          <div className="rounded-2xl border border-slate-200 p-4 dark:border-gray-700">
-            <div className="flex items-center gap-3">
-              {c.school.logoUrl ? <img src={c.school.logoUrl} alt="" className="h-10 w-10 rounded-full border border-slate-100 bg-white object-contain p-0.5" /> : <School className="h-6 w-6 text-blue-600" aria-hidden />}
-              <div>
-                <p className="font-semibold">{c.handledBy === "AMASHURI" ? t.amashuriSupport : c.school.name}</p>
-                <p className="text-xs text-slate-500 dark:text-gray-400">{t.sent(when(c.createdAt))}</p>
-              </div>
-            </div>
-            <ol className="mt-5 grid grid-cols-4 gap-1" aria-label={t.progress}>
-              {t.progressSteps.map((p, i) => (
-                <li key={p} className="text-center">
-                  <div className={cx("h-1.5 rounded-full", i <= stage ? "bg-blue-600" : "bg-slate-200 dark:bg-gray-700")} />
-                  <p className={cx("mt-1.5 text-[11px] font-medium", i === stage ? "text-blue-700 dark:text-blue-300" : "text-slate-500 dark:text-gray-400")}>{i === stage && (c.status === "CLOSED" || c.status === "REJECTED") ? t.status.CLOSED : p}</p>
-                </li>
-              ))}
-            </ol>
-            <p className={cx("mt-4 rounded-xl px-3 py-2 text-sm font-medium", c.status === "AWAITING_PARENT" ? "bg-blue-600 text-white" : "bg-blue-50 text-blue-900 dark:bg-blue-500/10 dark:text-blue-100")}>
-              {c.status === "AWAITING_PARENT"
-                ? t.waitingYou
-                : c.status === "RESOLVED"
-                  ? t.resolved(c.reopenUntil ? whenIn(lang, c.reopenUntil, { day: "numeric", month: "short" }) : null)
-                  : c.status === "CLOSED" || c.status === "REJECTED"
-                    ? t.isClosed
-                    : c.answered
-                      ? t.working
-                      : c.dueAt
-                        ? t.dueBy(when(c.dueAt))
-                        : t.soonReply}
+            <h1 className="mt-1 line-clamp-2 break-words text-xl font-semibold tracking-tight sm:text-2xl">{c.subject}</h1>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-gray-400 sm:truncate">
+              {c.handledBy === "AMASHURI" ? t.amashuriSupport : c.school.name} · {t.sent(when(c.createdAt))}
             </p>
-            {c.resolution && (
-              <div className="mt-3 text-sm">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{t.resolution}</p>
-                <p className="mt-1 whitespace-pre-line">{c.resolution}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <Tip label={t.refreshTip} align="end">
+              <button type="button" className={btn.icon} aria-label={t.refreshTip} disabled={refreshing} onClick={refresh}>
+                {refreshing ? <Spin /> : <RefreshCw className="h-4 w-4" aria-hidden />}
+              </button>
+            </Tip>
+            <Tip label={t.leave} align="end">
+              <button type="button" onClick={onLeave} aria-label={t.leave} className={cx(btn.icon, "sm:w-auto sm:gap-1.5 sm:px-3 sm:text-sm sm:font-semibold")}>
+                <LogOut className="h-4 w-4" aria-hidden />
+                <span className="hidden sm:inline">{t.signOut}</span>
+              </button>
+            </Tip>
+          </div>
+        </div>
+        {/* Progress: four steps with their names, the current one stronger. */}
+        <ol className="mt-5 grid grid-cols-4 gap-2" aria-label={t.progress}>
+          {t.progressSteps.map((p, i) => {
+            const done = i < stage || (i === stage && stage === 3);
+            const now = i === stage;
+            return (
+              <li key={p} aria-current={now ? "step" : undefined} className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cx(
+                      "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold",
+                      done ? "bg-blue-600 text-white" : now ? "bg-blue-600 text-white ring-4 ring-blue-100 dark:ring-blue-500/20" : "bg-slate-100 text-slate-500 dark:bg-gray-800 dark:text-gray-400",
+                    )}
+                  >
+                    {done ? <Check className="h-3.5 w-3.5" aria-hidden /> : i + 1}
+                  </span>
+                  {i < 3 && <span className={cx("h-0.5 min-w-0 flex-1 rounded-full", i < stage ? "bg-blue-600" : "bg-slate-200 dark:bg-gray-700")} />}
+                </div>
+                <p className={cx("mt-1.5 truncate text-xs", now ? "font-semibold text-blue-700 dark:text-blue-300" : "text-slate-500 dark:text-gray-400")}>
+                  {now && ended ? t.status.CLOSED : p}
+                </p>
+              </li>
+            );
+          })}
+        </ol>
+      </header>
+
+      {/* Body: details on the left, the conversation on the right (one column on phones). */}
+      <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="space-y-4 px-4 py-5 sm:px-6 lg:min-h-0 lg:overflow-y-auto lg:border-r lg:border-slate-100 lg:px-8 lg:dark:border-gray-800">
+          <p
+            role="status"
+            className={cx(
+              "flex items-start gap-2 rounded-2xl px-4 py-3 text-sm font-medium",
+              c.status === "AWAITING_PARENT"
+                ? "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100"
+                : c.status === "RESOLVED"
+                  ? "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-100"
+                  : ended
+                    ? "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                    : "bg-blue-50 text-blue-900 dark:bg-blue-500/10 dark:text-blue-100",
+            )}
+          >
+            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <span>{banner}</span>
+          </p>
+
+          <div className="rounded-2xl border border-slate-200 p-4 dark:border-gray-800 sm:p-5">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">{t.yourConcern}</h2>
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+              {detail(t.topicLabel, topic)}
+              {detail(t.sentLabel, when(c.createdAt))}
+              {detail(t.schoolLabel, <span title={c.school.name}>{c.school.name}</span>)}
+              {detail(t.reference, <span className="font-mono">{c.reference}</span>)}
+            </dl>
+            {!!c.students?.length && (
+              <div className="mt-4">
+                <p className="text-xs font-medium text-slate-500 dark:text-gray-400">{t.childrenLabel}</p>
+                <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                  {c.students.map((n) => (
+                    <li key={n} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-sm font-medium text-slate-800 dark:bg-gray-800 dark:text-gray-100">
+                      <UserRound className="h-3.5 w-3.5 text-slate-500 dark:text-gray-400" aria-hidden />
+                      {n}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {!!c.description && (
+              <div className="mt-4 border-t border-slate-100 pt-4 dark:border-gray-800">
+                <p className="mb-1.5 text-xs font-medium text-slate-500 dark:text-gray-400">{t.what}</p>
+                <Description key={c.reference} text={c.description} />
               </div>
             )}
           </div>
-          {c.canReply && (
-            <div>
+
+          {c.resolution && (
+            <div className="rounded-2xl bg-emerald-50 p-4 dark:bg-emerald-500/10 sm:p-5">
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-emerald-900 dark:text-emerald-100">
+                <CheckCircle2 className="h-4 w-4" aria-hidden /> {t.resolution}
+              </h2>
+              <p className="mt-1.5 whitespace-pre-line break-words text-sm text-emerald-900 dark:text-emerald-100">{c.resolution}</p>
+            </div>
+          )}
+        </div>
+
+        <div className="flex min-h-0 flex-col border-t border-slate-100 dark:border-gray-800 lg:border-t-0">
+          <div className="flex items-center justify-between px-4 pt-5 sm:px-6 lg:px-8">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <MessagesSquare className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden /> {t.conversation}
+              {messages > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-gray-800 dark:text-gray-300">{messages}</span>}
+            </h2>
+          </div>
+          <div className="min-h-[12rem] flex-1 px-4 py-4 sm:px-6 lg:min-h-0 lg:overflow-y-auto lg:px-8" aria-live="polite">
+            {c.events.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center text-sm text-slate-500 dark:text-gray-400">
+                <MessagesSquare className="h-8 w-8 text-slate-300 dark:text-gray-600" aria-hidden />
+                {t.noMessages}
+              </div>
+            ) : (
+              <ol className="space-y-3">
+                <AnimatePresence initial={false}>
+                  {c.events.map((e) => {
+                    const mine = e.actor ? e.actor === "PARENT" : e.by === "You";
+                    const by = mine ? t.you : e.actor === "SYSTEM" ? t.amashuri : e.actor === "PLATFORM" ? t.amashuriSupport : e.by;
+                    const label = (e.statusCode && t.status[e.statusCode]) || e.status;
+                    const body = systemText(t, e.text);
+                    const isStatus = e.kind === "STATUS" || e.kind === "RECEIVED";
+                    if (isStatus || !e.text)
+                      return (
+                        <motion.li key={e.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-center gap-3 py-1 text-center text-xs text-slate-500 dark:text-gray-400">
+                          <span className="h-px flex-1 bg-slate-200 dark:bg-gray-800" />
+                          <span className="max-w-[80%]">
+                            <span className="font-semibold text-slate-700 dark:text-gray-200">{label ?? t.update}</span> · {when(e.at)}
+                            {body && e.text !== `${e.status}.` && <span className="mt-0.5 block">{body}</span>}
+                          </span>
+                          <span className="h-px flex-1 bg-slate-200 dark:bg-gray-800" />
+                        </motion.li>
+                      );
+                    return (
+                      <motion.li key={e.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={cx("flex items-end gap-2", mine ? "justify-end" : "justify-start")}>
+                        {!mine && <SchoolMark c={c} size="h-7 w-7" />}
+                        <div className={cx("max-w-[85%] rounded-3xl px-4 py-2.5 text-sm sm:max-w-[75%]", mine ? "rounded-br-md bg-blue-600 text-white" : "rounded-bl-md bg-slate-100 text-slate-900 dark:bg-gray-800 dark:text-gray-100")}>
+                          <p className={cx("text-xs font-semibold", mine ? "text-blue-100" : "text-slate-500 dark:text-gray-400")}>
+                            {by} · <time dateTime={e.at}>{when(e.at)}</time>
+                          </p>
+                          {body && <p className="mt-0.5 whitespace-pre-line break-words">{body}</p>}
+                        </div>
+                      </motion.li>
+                    );
+                  })}
+                </AnimatePresence>
+              </ol>
+            )}
+            <div ref={listEnd} />
+          </div>
+          {c.canReply ? (
+            <div className="border-t border-slate-100 px-4 py-4 dark:border-gray-800 sm:px-6 lg:px-8">
               <Field label={c.status === "RESOLVED" ? t.reopenLabel : t.yourReply} error={error} counter={<Counter value={text} min={2} max={2000} />}>
                 {(id, d) => (
                   <textarea
                     id={id}
                     aria-describedby={d}
                     aria-invalid={!!error}
-                    rows={3}
+                    rows={2}
                     value={text}
                     onChange={(e) => (setText(e.target.value), setError(null))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !sending) {
+                        e.preventDefault();
+                        void reply();
+                      }
+                    }}
                     placeholder={t.replyPh}
-                    className={cx(input(error), "resize-y")}
+                    className={cx(input(error), "max-h-48 resize-y")}
                   />
                 )}
               </Field>
-              <div className="mt-2 flex justify-end">
-                <button type="button" className={btn.primary} onClick={() => void reply()} disabled={sending || !text.trim()}>
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <span className="hidden text-xs text-slate-400 dark:text-gray-500 sm:inline">{t.sendHint}</span>
+                <button type="button" className={cx(btn.primary, "ml-auto")} onClick={() => void reply()} disabled={sending || !text.trim()}>
                   {sending ? <Spin /> : <Send className="h-4 w-4" aria-hidden />} {c.status === "RESOLVED" ? t.reopenSend : t.sendReply}
                 </button>
               </div>
             </div>
+          ) : (
+            <div className="border-t border-slate-100 px-4 py-4 text-sm text-slate-500 dark:border-gray-800 dark:text-gray-400 sm:px-6 lg:px-8">
+              {t.closedNoReply}{" "}
+              <Link to="/parents" className="font-semibold text-blue-700 underline-offset-4 hover:underline dark:text-blue-300">
+                {t.raiseNew}
+              </Link>
+            </div>
           )}
         </div>
-        <div className="min-h-0 lg:overflow-y-auto lg:pr-1">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">{t.messages}</p>
-          <ol className="space-y-3">
-            <AnimatePresence initial={false}>
-              {events.map((e) => {
-                const mine = e.actor ? e.actor === "PARENT" : e.by === "You";
-                const by = mine ? t.you : e.actor === "SYSTEM" ? t.amashuri : e.actor === "PLATFORM" ? t.amashuriSupport : e.by;
-                const label = (e.statusCode && t.status[e.statusCode]) || e.status;
-                const body = systemText(t, e.text);
-                const isStatus = e.kind === "STATUS" || e.kind === "RECEIVED";
-                if (isStatus || !e.text)
-                  return (
-                    <motion.li key={e.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-center gap-2 text-center text-xs text-slate-500 dark:text-gray-400">
-                      <span className="h-px flex-1 bg-slate-200 dark:bg-gray-700" />
-                      <span>
-                        <span className="font-semibold">{label ?? t.update}</span> · {when(e.at)}
-                        {body && e.text !== `${e.status}.` && <span className="block">{body}</span>}
-                      </span>
-                      <span className="h-px flex-1 bg-slate-200 dark:bg-gray-700" />
-                    </motion.li>
-                  );
-                return (
-                  <motion.li key={e.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={cx("flex", mine ? "justify-end" : "justify-start")}>
-                    <div className={cx("max-w-[85%] rounded-2xl px-4 py-2.5 text-sm", mine ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-900 dark:bg-gray-800 dark:text-gray-100")}>
-                      <p className={cx("text-xs font-semibold", mine ? "text-blue-100" : "text-slate-500 dark:text-gray-400")}>
-                        {by} · {when(e.at)}
-                      </p>
-                      {body && <p className="mt-0.5 whitespace-pre-line">{body}</p>}
-                    </div>
-                  </motion.li>
-                );
-              })}
-            </AnimatePresence>
-          </ol>
-        </div>
       </div>
-    </StepCard>
+    </section>
   );
 };
 

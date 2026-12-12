@@ -28,6 +28,7 @@ import { dueAt } from "../services/parentDesk/intake";
 import { normPhone, validateSubmission } from "../services/parentDesk/validate";
 import { smsText } from "../services/parentDesk/channels";
 import { resetParentDeskRateLimits } from "../routes/parentDesk";
+import { subscribe } from "../services/parentDesk/live";
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 let primary: TenantCtx;
@@ -297,6 +298,85 @@ describe("one concern, two schools (D3)", () => {
       expect(t.body.data.cases.map((c: any) => c.reference).sort()).toEqual([...refs].sort());
       expect(t.body.data.cases[0].events[0].status).toBe("Received");
     }
+  });
+
+  it("shows the parent what they sent: their words and each school's children", async () => {
+    const t = await request(app).post("/parent-desk/track").send({ reference: refs[0], accessCode: code });
+    const byRef = Object.fromEntries(t.body.data.cases.map((c: any) => [c.school.name, c]));
+    for (const c of Object.values<any>(byRef)) expect(c.description).toContain("no maths mark");
+    expect(t.body.data.cases.map((c: any) => c.students).sort()).toEqual([["Ganza Mugisha", "Teta Mugisha"], ["Keza Ineza"]]);
+  });
+});
+
+describe("saved replies, sorting and the live connection", () => {
+  let admin: { id: number; token: string };
+  let viewer: { id: number; token: string };
+  beforeAll(async () => {
+    admin = await person(primary, ALL, "ADMIN");
+    viewer = await person(primary, ["PARENT_DESK_VIEW", "PARENT_DESK_RESPOND"]);
+  });
+
+  it("every school starts with the built-in saved replies; managers add their own", async () => {
+    const list = await request(app).get("/school/parent-desk/templates").set(auth(viewer.token));
+    expect(list.status).toBe(200);
+    expect(list.body.data.filter((t: any) => t.builtIn).length).toBeGreaterThan(0);
+    expect((await request(app).post("/school/parent-desk/templates").set(auth(viewer.token)).send({ title: "Fees", body: "Dear {parent}" })).status).toBe(403);
+    const made = await request(app).post("/school/parent-desk/templates").set(auth(admin.token)).send({ title: "Fees receipt", body: "Dear {parent}, please send the receipt." });
+    expect(made.status).toBe(201);
+    const mine = made.body.data.find((t: any) => t.title === "Fees receipt");
+    expect(mine).toMatchObject({ builtIn: false });
+    const edited = await request(app).put(`/school/parent-desk/templates/${mine.id}`).set(auth(admin.token)).send({ title: "Fees: receipt", body: "Dear {parent}, send the receipt." });
+    expect(edited.body.data.find((t: any) => t.id === mine.id).title).toBe("Fees: receipt");
+    expect((await request(app).post("/school/parent-desk/templates").set(auth(admin.token)).send({ title: "", body: "" })).status).toBe(400);
+    const gone = await request(app).delete(`/school/parent-desk/templates/${mine.id}`).set(auth(admin.token));
+    expect(gone.body.data.find((t: any) => t.id === mine.id)).toBeUndefined();
+    // Another school never sees them.
+    const other = await person(schoolCtx, ALL, "ADMIN");
+    const theirs = await request(app).get("/school/parent-desk/templates").set(auth(other.token));
+    expect(theirs.body.data.every((t: any) => t.builtIn)).toBe(true);
+  });
+
+  it("sorts the list oldest or newest first", async () => {
+    const at = (r: any) => r.body.data.cases.map((c: any) => Date.parse(c.createdAt));
+    const oldest = at(await request(app).get("/school/parent-desk/cases").query({ status: "all", sort: "oldest" }).set(auth(admin.token)));
+    const newest = at(await request(app).get("/school/parent-desk/cases").query({ status: "all", sort: "newest" }).set(auth(admin.token)));
+    expect(oldest.length).toBeGreaterThan(1);
+    expect([...oldest].sort((a, b) => a - b)).toEqual(oldest);
+    expect([...newest].sort((a, b) => b - a)).toEqual(newest);
+  });
+
+  it("opens the live stream only with a fresh ticket, and tracks who is on a case", async () => {
+    expect((await request(app).get("/school/parent-desk/live").query({ ticket: "nope" })).status).toBe(401);
+    const t = await request(app).post("/school/parent-desk/live/ticket").set(auth(admin.token));
+    expect(t.status).toBe(200);
+    expect(typeof t.body.data.ticket).toBe("string");
+    const cases = await request(app).get("/school/parent-desk/cases").query({ status: "all" }).set(auth(admin.token));
+    const id = cases.body.data.cases[0].id;
+    expect((await request(app).post(`/school/parent-desk/cases/${id}/presence`).set(auth(admin.token)).send({ typing: true })).status).toBe(200);
+    expect((await request(app).post(`/school/parent-desk/cases/${id}/presence`).set(auth(admin.token)).send({ leave: true })).status).toBe(200);
+    // Someone from another school cannot announce themselves on this case.
+    const other = await person(schoolCtx, ALL, "ADMIN");
+    expect((await request(app).post(`/school/parent-desk/cases/${id}/presence`).set(auth(other.token)).send({})).status).toBeGreaterThanOrEqual(403);
+  });
+  it("tells a school's open inboxes about a new case at once, and no other school's", async () => {
+    const fake = () => {
+      const lines: any[] = [];
+      let close = () => undefined;
+      const res: any = { writeHead: () => res, flushHeaders: () => undefined, write: (x: string) => (x.startsWith("data:") && lines.push(JSON.parse(x.slice(5))), true), on: (ev: string, f: any) => ev === "close" && (close = f) };
+      return { res, lines, close: () => close() };
+    };
+    const mine = fake();
+    const theirs = fake();
+    subscribe("SCHOOL", PRIMARY_TENANT_ID, admin.id, mine.res);
+    subscribe("SCHOOL", school.tid, 999_999, theirs.res);
+    const r = await request(app).post("/parent-desk/cases").send(form());
+    const ref = r.body.data.cases[0].reference;
+    const caseId = Number((await controlPool().query<any[]>("SELECT case_id FROM ParentCase WHERE reference = ?", [ref]))[0][0].case_id);
+    await new Promise((ok) => setTimeout(ok, 1500));
+    expect(mine.lines.some((m) => m.type === "case" && m.id === caseId)).toBe(true);
+    expect(theirs.lines.some((m) => m.type === "case" && m.id === caseId)).toBe(false);
+    mine.close();
+    theirs.close();
   });
 });
 

@@ -108,6 +108,8 @@ export interface NavContext {
   menteeCheckins: number;
   hasMentor: boolean;
   supervising: number;
+  /** New parent cases (Parent Help Desk badge). */
+  parentDeskNew?: number;
   hasPermission: (perm?: string | string[]) => boolean;
   openApps: () => void;
 }
@@ -279,7 +281,7 @@ export function buildNavAreas(ctx: NavContext): NavArea[] {
             { label: "Early warning", path: "/early-warning", icon: Radar, requiredCapability: "EARLY_WARNING_VIEW" },
             { label: "Safeguarding", path: "/safeguarding", icon: ShieldAlert, requiredPermission: Permissions.SAFEGUARDING_MANAGE },
             // Admins by default (migration 151); anyone else only sees cases assigned to them, from the bell.
-            { label: "Parent Help Desk", path: "/parent-desk", icon: MessageSquareHeart, requiredCapability: ["PARENT_DESK_VIEW", "PARENT_DESK_SAFETY", "PARENT_DESK_RESPOND"] },
+            { label: "Parent Help Desk", path: "/parent-desk", icon: MessageSquareHeart, requiredCapability: ["PARENT_DESK_VIEW", "PARENT_DESK_SAFETY", "PARENT_DESK_RESPOND"], badge: ctx.parentDeskNew || undefined },
           ],
         },
         {

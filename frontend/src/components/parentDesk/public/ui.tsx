@@ -253,3 +253,29 @@ export const PrivacyLine: React.FC<{ className?: string }> = ({ className }) => 
     </p>
   );
 };
+
+/**
+ * A small label for icon-only controls: shows on mouse hover and on keyboard focus, not after
+ * a finger tap (phones keep the aria-label). `align` keeps it on screen near an edge.
+ */
+export const Tip: React.FC<{ label: string; side?: "top" | "bottom"; align?: "center" | "end" | "start"; children: React.ReactNode }> = ({
+  label,
+  side = "bottom",
+  align = "center",
+  children,
+}) => (
+  <span className="group/tip relative inline-flex">
+    {children}
+    <span
+      role="tooltip"
+      className={cx(
+        "pointer-events-none absolute z-40 whitespace-nowrap rounded-full bg-gray-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 transition-opacity duration-150 dark:bg-white dark:text-gray-900",
+        "[@media(hover:hover)]:group-hover/tip:opacity-100 group-has-[:focus-visible]/tip:opacity-100",
+        side === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5",
+        align === "center" ? "left-1/2 -translate-x-1/2" : align === "end" ? "right-0" : "left-0",
+      )}
+    >
+      {label}
+    </span>
+  </span>
+);

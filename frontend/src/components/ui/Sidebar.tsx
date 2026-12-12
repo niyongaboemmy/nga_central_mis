@@ -6,6 +6,7 @@ import { useUser } from "../../contexts/UserContext";
 import { useTenantBranding } from "../../hooks/useTenantBranding";
 import { requestAppsDialog } from "../apps/openAppsDialog";
 import { useAccess } from "../../hooks/useAccess";
+import { useParentDeskNew } from "../parentDesk/staff/useParentDeskNew";
 import { useMentorshipRole } from "../../hooks/useMentorshipRole";
 import { useOptionalAcademicPeriod } from "../../contexts/AcademicPeriodContext";
 import { useSupervisingCount } from "../sideProjects/useSupervising";
@@ -72,6 +73,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isCollapsed = false, onToggle, onMenu
   const mentorship = useMentorshipRole(user?.user?.user_id, selectedYearId);
   const userType = String(user?.profile?.user_type ?? "").toUpperCase();
   const supervising = useSupervisingCount(userType !== "STUDENT" && userType !== "PARENT" && !!user);
+  const parentDeskNew = useParentDeskNew(!!user && access.can(["PARENT_DESK_VIEW", "PARENT_DESK_SAFETY", "PARENT_DESK_RESPOND"]));
 
   const hasPermission = useCallback(
     (perm?: string | string[]) => {
@@ -87,6 +89,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isCollapsed = false, onToggle, onMenu
     menteeCheckins: mentorship?.new_checkins ?? 0,
     hasMentor: !!mentorship?.has_mentor,
     supervising: supervising || 0,
+    parentDeskNew,
     hasPermission,
     openApps: () => {
       if (!requestAppsDialog()) navigate("/apps");

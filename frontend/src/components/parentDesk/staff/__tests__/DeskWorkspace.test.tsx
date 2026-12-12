@@ -69,6 +69,11 @@ beforeEach(() => {
     cases: vi.fn().mockResolvedValue({ cases: [row(1), row(2, { status: "AWAITING_PARENT", subject: "Concern 2" })], restricted: 0 }),
     detail: vi.fn().mockReturnValue(new Promise(() => undefined)),
     act: vi.fn(),
+    presence: vi.fn().mockResolvedValue(null),
+    // No live stream in tests: the workspace keeps polling.
+    liveTicket: vi.fn().mockRejectedValue(new Error("offline")),
+    streamUrl: vi.fn(),
+    templates: vi.fn().mockResolvedValue([]),
   } as any;
 });
 
