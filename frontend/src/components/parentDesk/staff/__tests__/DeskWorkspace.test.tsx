@@ -100,4 +100,17 @@ describe("DeskWorkspace", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.getByTestId("where").textContent).not.toContain("case="));
   });
+
+  it("asks once whether to play a sound for new cases; it stays off until turned on", async () => {
+    localStorage.removeItem("amashuri.parentDesk.sound");
+    const first = renderDesk();
+    fireEvent.click(await screen.findByRole("button", { name: "No thanks" }));
+    expect(localStorage.getItem("amashuri.parentDesk.sound")).toBe("off");
+    expect(screen.queryByText(/Play a short sound/)).toBeNull();
+    first.unmount();
+    renderDesk();
+    await screen.findByText("Concern 2");
+    expect(screen.queryByText(/Play a short sound/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Sound off/ })).toHaveAttribute("aria-pressed", "false");
+  });
 });

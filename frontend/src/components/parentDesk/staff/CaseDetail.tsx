@@ -7,7 +7,10 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
+  ChevronDown,
+  Clock,
   Eye,
   FileText,
   PenLine,
@@ -72,7 +75,7 @@ const fill = (body: string, c: CaseDetailView) =>
     .replace(/\{children\}/g, c.students.map((x) => x.name).join(", "))
     .replace(/\{reference\}/g, c.reference)
     .replace(/\{school\}/g, c.schoolName);
-import { Avatar, OverdueChip, PriorityChip, STATUS_META, StatusChip, btn, card, cx, dueText, field, when } from "./deskUi";
+import { Avatar, OverdueChip, PriorityChip, STATUS_META, StatusChip, Tip, btn, card, cx, dueText, field, when } from "./deskUi";
 
 const REL: Record<string, string> = { MOTHER: "Mother", FATHER: "Father", GUARDIAN: "Guardian", OTHER: "Other" };
 const PREF: Record<string, string> = { CALL: "a call", WHATSAPP: "WhatsApp", EMAIL: "e-mail", SMS: "SMS" };
@@ -108,6 +111,14 @@ const CaseDetail: React.FC<{
   const [templates, setTemplates] = useState<DeskTemplate[] | null>(null);
   const [pickTpl, setPickTpl] = useState(false);
   const typedAt = useRef(0);
+  const replyRef = useRef<HTMLTextAreaElement>(null);
+  /** Opens the reply box (also on phones) and puts the cursor in it. */
+  const startReply = (withTemplates = false) => {
+    setMode("reply");
+    setComposing(true);
+    window.setTimeout(() => replyRef.current?.focus(), 50);
+    if (withTemplates && !pickTpl) void openTemplates();
+  };
   const typingSent = useRef(false);
   const setText = (v: string) => {
     setTextState(v);
@@ -260,9 +271,11 @@ const CaseDetail: React.FC<{
       {/* toolbar */}
       <div className="flex min-h-[56px] items-center gap-1 border-b border-slate-100 px-2 py-2 dark:border-gray-800 sm:px-3">
         {onBack && (
-          <button type="button" className={cx(btn.icon, "h-10 w-10")} aria-label="Back to the list" title="Back to the list (Esc)" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4" aria-hidden />
-          </button>
+          <Tip label="Back to the list (Esc)" align="start">
+            <button type="button" className={cx(btn.icon, "h-10 w-10")} aria-label="Back to the list" onClick={onBack}>
+              <ArrowLeft className="h-4 w-4" aria-hidden />
+            </button>
+          </Tip>
         )}
         <Actions c={c} scope={scope} busy={busy} panel={panel} setPanel={setPanel} run={run} />
         {nav && (
@@ -270,12 +283,16 @@ const CaseDetail: React.FC<{
             <span className="hidden px-1 2xl:inline">
               {nav.index + 1} of {nav.total}
             </span>
-            <button type="button" className={cx(btn.icon, "h-9 w-9")} disabled={!nav.prev} onClick={nav.prev} aria-label="Previous case" title="Previous case (k)">
-              <ChevronLeft className="h-4 w-4" aria-hidden />
-            </button>
-            <button type="button" className={cx(btn.icon, "h-9 w-9")} disabled={!nav.next} onClick={nav.next} aria-label="Next case" title="Next case (j)">
-              <ChevronRight className="h-4 w-4" aria-hidden />
-            </button>
+            <Tip label="Previous case (k)" align="end">
+              <button type="button" className={cx(btn.icon, "h-9 w-9")} disabled={!nav.prev} onClick={nav.prev} aria-label="Previous case">
+                <ChevronLeft className="h-4 w-4" aria-hidden />
+              </button>
+            </Tip>
+            <Tip label="Next case (j)" align="end">
+              <button type="button" className={cx(btn.icon, "h-9 w-9")} disabled={!nav.next} onClick={nav.next} aria-label="Next case">
+                <ChevronRight className="h-4 w-4" aria-hidden />
+              </button>
+            </Tip>
           </div>
         )}
       </div>
@@ -320,6 +337,8 @@ const CaseDetail: React.FC<{
             <span className="font-mono text-[11px] font-semibold text-slate-500 dark:text-gray-400">{c.reference}</span>
           </div>
           <StatusTrack status={c.status} />
+          {/* Below 2xl the parent card is far down: keep the ways to reach them at hand. */}
+          {!c.anonymised && <div className="mt-4 2xl:hidden">{contact}</div>}
 
           <div className="mt-5 grid gap-5 2xl:grid-cols-[minmax(0,1fr)_280px]">
             <div className="min-w-0 space-y-4">
@@ -359,6 +378,26 @@ const CaseDetail: React.FC<{
                 </section>
               )}
               <Timeline c={c} />
+              {!c.firstResponseAt && c.can.reply && !c.anonymised && !["RESOLVED", "CLOSED", "REJECTED"].includes(c.status) && (
+                <section className="rounded-2xl border border-dashed border-blue-200 p-4 dark:border-blue-500/30 sm:p-5">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <Clock className={cx("h-4 w-4", c.overdue ? "text-red-600" : "text-blue-600 dark:text-blue-400")} aria-hidden />
+                    Next step: answer {c.parentName.split(" ")[0]}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-gray-300">
+                    {c.overdue ? "The first reply is late. " : c.dueAt ? `First reply ${dueText(c.dueAt)}. ` : ""}
+                    The parent gets your reply by e-mail and on their tracking page.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" className={btn.primary} onClick={() => startReply()}>
+                      <Send className="h-4 w-4" aria-hidden /> Write a reply
+                    </button>
+                    <button type="button" className={btn.ghost} onClick={() => startReply(true)}>
+                      <FileText className="h-4 w-4" aria-hidden /> Use a saved reply
+                    </button>
+                  </div>
+                </section>
+              )}
             </div>
             <aside className="grid content-start gap-3 sm:grid-cols-2 2xl:grid-cols-1">
               <section className={cx(card, "p-4")}>
@@ -371,7 +410,8 @@ const CaseDetail: React.FC<{
                   <>
                     <p className="mt-2 break-all text-sm tabular-nums">{c.phone ? parsePhoneNumberFromString(c.phone)?.formatInternational() ?? c.phone : ""}</p>
                     <p className="break-all text-sm">{c.email}</p>
-                    <div className="mt-3">{contact}</div>
+                    {/* Below 2xl the same buttons sit under the title. */}
+                    <div className="mt-3 hidden 2xl:block">{contact}</div>
                   </>
                 )}
                 {c.deliveryProblem && <p className="mt-3 rounded-xl bg-red-50 p-2 text-xs font-medium text-red-700 dark:bg-red-500/10 dark:text-red-300">An e-mail to this parent failed. Reach them by phone.</p>}
@@ -430,9 +470,13 @@ const CaseDetail: React.FC<{
                     <FileText className="h-3.5 w-3.5" aria-hidden /> Saved replies
                   </button>
                 )}
-                <button type="button" onClick={() => setComposing(false)} aria-label="Hide the reply box" title="Hide the reply box" className={cx("grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800", !compact && "hidden")}>
-                  <X className="h-4 w-4" aria-hidden />
-                </button>
+                {compact && (
+                  <Tip label="Hide the reply box" side="top" align="end">
+                    <button type="button" onClick={() => setComposing(false)} aria-label="Hide the reply box" className="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-800">
+                      <X className="h-4 w-4" aria-hidden />
+                    </button>
+                  </Tip>
+                )}
               </span>
             </div>
             <AnimatePresence>
@@ -477,6 +521,7 @@ const CaseDetail: React.FC<{
               )}
             </AnimatePresence>
             <textarea
+              ref={replyRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && void send()}
@@ -526,10 +571,14 @@ const StatusTrack: React.FC<{ status: CaseStatus }> = ({ status }) => {
         return (
           <li key={s} aria-current={now ? "step" : undefined} className="min-w-0">
             <span className={cx("block h-1.5 rounded-full", done || now ? m.dot : "bg-slate-200 dark:bg-gray-700", done && "opacity-60")} />
-            <span className={cx("mt-1.5 truncate text-[11px]", now ? "block font-semibold text-slate-900 dark:text-white" : "hidden text-slate-500 dark:text-gray-400 sm:block")}>{STAFF_STATUS[s]}</span>
+            <span className={cx("mt-1.5 hidden truncate text-[11px] sm:block", now ? "font-semibold text-slate-900 dark:text-white" : "text-slate-500 dark:text-gray-400")}>{STAFF_STATUS[s]}</span>
           </li>
         );
       })}
+      {/* Phones: one full line instead of five cut-off labels. */}
+      <li className="col-span-5 text-xs text-slate-500 dark:text-gray-400 sm:hidden" aria-hidden>
+        Step {at + 1} of {TRACK.length} · <span className="font-semibold text-slate-900 dark:text-white">{STAFF_STATUS[status]}</span>
+      </li>
     </ol>
   );
 };
@@ -545,6 +594,7 @@ const Actions: React.FC<{ c: CaseDetailView; scope: "SCHOOL" | "PLATFORM"; busy:
   run,
 }) => {
   const [menu, setMenu] = useState(false);
+  const [moveMenu, setMoveMenu] = useState(false);
   const toggle = (p: Panel) => (setMenu(false), setPanel(panel === p ? null : p));
   const statusBtns = c.can.status ? c.nextStatuses.filter((s) => s !== "REJECTED") : [];
   const more: Array<{ key: Exclude<Panel, null>; label: string; icon: React.ElementType; danger?: boolean }> = [
@@ -554,19 +604,48 @@ const Actions: React.FC<{ c: CaseDetailView; scope: "SCHOOL" | "PLATFORM"; busy:
     ...(c.can.reject ? [{ key: "reject" as const, label: "Reject", icon: Ban, danger: true }] : []),
   ];
   useEffect(() => {
-    if (!menu) return;
+    if (!menu && !moveMenu) return;
     const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as HTMLElement).closest("[data-desk-menu]")) setMenu(false);
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as HTMLElement).closest("[data-desk-menu]")) (setMenu(false), setMoveMenu(false));
     };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", close);
     return () => (document.removeEventListener("mousedown", close), document.removeEventListener("keydown", close));
-  }, [menu]);
+  }, [menu, moveMenu]);
   if (!statusBtns.length && !c.can.assign && !more.length) return null;
   const tool = "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:text-gray-200 dark:hover:bg-gray-800";
   return (
     <div className="flex min-w-0 items-center gap-0.5">
-      <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+      {/* Phones: one "Move to" menu instead of unlabeled icons. */}
+      {statusBtns.length > 0 && (
+        <div className="relative shrink-0 sm:hidden" data-desk-menu>
+          <button type="button" aria-haspopup="menu" aria-expanded={moveMenu} disabled={!!busy} className={tool} onClick={() => (setMenu(false), setMoveMenu((v) => !v))}>
+            <ArrowRight className="h-4 w-4 text-slate-500 dark:text-gray-400" aria-hidden /> Move to <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+          </button>
+          {moveMenu && (
+            <ul role="menu" className="absolute left-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1 dark:border-gray-700 dark:bg-gray-900">
+              {statusBtns.map((s) => {
+                const reopen = s === "IN_PROGRESS" && c.status === "RESOLVED";
+                const Icon = reopen ? Undo2 : s === "CLOSED" ? CheckCircle2 : STATUS_META[s].icon;
+                return (
+                  <li key={s} role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => (setMoveMenu(false), void run(`status-${s}`, { action: "status", status: s }, `Moved to ${STAFF_STATUS[s].toLowerCase()}`))}
+                      className="flex w-full items-center gap-2.5 rounded-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 dark:text-gray-200 dark:hover:bg-gray-800"
+                    >
+                      <Icon className="h-4 w-4" aria-hidden /> {reopen ? "Reopen" : STAFF_STATUS[s]}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+      <div className="hidden min-w-0 items-center gap-1 sm:flex">
+        {statusBtns.length > 0 && <span className="shrink-0 pl-1 pr-0.5 text-xs font-medium text-slate-400 dark:text-gray-500">Move to</span>}
         {statusBtns.map((s) => {
           const reopen = s === "IN_PROGRESS" && c.status === "RESOLVED";
           const Icon = reopen ? Undo2 : s === "CLOSED" ? CheckCircle2 : STATUS_META[s].icon;
@@ -575,28 +654,32 @@ const Actions: React.FC<{ c: CaseDetailView; scope: "SCHOOL" | "PLATFORM"; busy:
               key={s}
               type="button"
               disabled={!!busy}
-              className={tool}
-              aria-label={reopen ? "Reopen" : STAFF_STATUS[s]}
-              title={`Move to ${STAFF_STATUS[s].toLowerCase()}`}
+              className={cx(tool, "border border-slate-200 dark:border-gray-700")}
+              aria-label={reopen ? "Reopen the case" : `Move to ${STAFF_STATUS[s]}`}
               onClick={() => void run(`status-${s}`, { action: "status", status: s }, `Moved to ${STAFF_STATUS[s].toLowerCase()}`)}
             >
               {busy === `status-${s}` ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-blue-600" aria-hidden /> : <Icon className="h-4 w-4 text-slate-500 dark:text-gray-400" aria-hidden />}
-              {/* Icons alone on phones; the names come back from sm up. */}
-              <span className="hidden sm:inline">{reopen ? "Reopen" : STAFF_STATUS[s]}</span>
+              <span>{reopen ? "Reopen" : STAFF_STATUS[s]}</span>
             </button>
           );
         })}
+      </div>
+      <div className="flex shrink-0 items-center">
         {c.can.assign && (
-          <button type="button" aria-expanded={panel === "assign"} aria-label={c.assignee ? "Reassign" : "Assign"} title={c.assignee ? "Reassign" : "Assign"} className={cx(tool, panel === "assign" && "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-200")} onClick={() => toggle("assign")}>
+          <Tip label={c.assignee ? "Give the case to someone else" : "Give the case to a staff member"}>
+          <button type="button" aria-expanded={panel === "assign"} aria-label={c.assignee ? "Reassign" : "Assign"} className={cx(tool, panel === "assign" && "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-200")} onClick={() => toggle("assign")}>
             <UserPlus className="h-4 w-4 text-slate-500 dark:text-gray-400" aria-hidden /> <span className="hidden sm:inline">{c.assignee ? "Reassign" : "Assign"}</span>
           </button>
+          </Tip>
         )}
       </div>
       {more.length > 0 && (
         <div className="relative shrink-0" data-desk-menu>
-          <button type="button" aria-haspopup="menu" aria-expanded={menu} aria-label="More actions" title="More actions" className={cx(btn.icon, "h-9 w-9")} onClick={() => setMenu((v) => !v)}>
-            <MoreHorizontal className="h-4 w-4" aria-hidden />
-          </button>
+          <Tip label="More actions">
+            <button type="button" aria-haspopup="menu" aria-expanded={menu} aria-label="More actions" className={cx(btn.icon, "h-9 w-9")} onClick={() => (setMoveMenu(false), setMenu((v) => !v))}>
+              <MoreHorizontal className="h-4 w-4" aria-hidden />
+            </button>
+          </Tip>
           {menu && (
             <ul role="menu" className="absolute left-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1 dark:border-gray-700 dark:bg-gray-900">
               {more.map((m) => (

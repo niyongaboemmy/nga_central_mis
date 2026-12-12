@@ -127,3 +127,29 @@ export const SkeletonRows: React.FC<{ rows?: number }> = ({ rows = 6 }) => (
     ))}
   </ul>
 );
+
+/**
+ * A label for icon-only controls: on mouse hover and keyboard focus, never stuck after a tap.
+ * Same look as the parent pages' Tip. `align` keeps it inside the pane near an edge.
+ */
+export const Tip: React.FC<{ label: string; side?: "top" | "bottom"; align?: "center" | "end" | "start"; children: React.ReactNode }> = ({
+  label,
+  side = "bottom",
+  align = "center",
+  children,
+}) => (
+  <span className="group/tip relative inline-flex">
+    {children}
+    <span
+      role="tooltip"
+      className={cx(
+        "pointer-events-none absolute z-40 whitespace-nowrap rounded-full bg-gray-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 transition-opacity delay-100 duration-150 dark:bg-white dark:text-gray-900",
+        "[@media(hover:hover)]:group-hover/tip:opacity-100 group-has-[:focus-visible]/tip:opacity-100",
+        side === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5",
+        align === "center" ? "left-1/2 -translate-x-1/2" : align === "end" ? "right-0" : "left-0",
+      )}
+    >
+      {label}
+    </span>
+  </span>
+);

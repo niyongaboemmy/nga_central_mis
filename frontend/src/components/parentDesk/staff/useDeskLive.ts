@@ -93,9 +93,18 @@ export function playChime() {
 }
 
 export const SOUND_KEY = "amashuri.parentDesk.sound";
+/** True until the person has said yes or no to the sound once. */
+export const soundUndecided = () => {
+  try {
+    return localStorage.getItem(SOUND_KEY) === null;
+  } catch {
+    return false;
+  }
+};
 export const soundOn = () => {
   try {
-    return localStorage.getItem(SOUND_KEY) !== "off";
+    // Off until the person turns it on (the inbox offers it once).
+    return localStorage.getItem(SOUND_KEY) === "on";
   } catch {
     return false;
   }

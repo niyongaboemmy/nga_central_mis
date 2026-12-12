@@ -5,7 +5,7 @@ import { Copy, Download, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useToast } from "../../../contexts/ToastContext";
 import { schoolDesk, type DeskSettings as Settings, type DeskTemplate } from "../../../api/parentDesk";
 import { parentDeskHref } from "../../../utils/registrationSite";
-import { btn, card, cx, field } from "./deskUi";
+import { Tip, btn, card, cx, field } from "./deskUi";
 
 const DeskSettings: React.FC = () => {
   const { showToast } = useToast();
@@ -230,12 +230,16 @@ const SavedReplies: React.FC = () => {
               </div>
               {!t.builtIn && (
                 <span className="flex shrink-0 gap-0.5">
-                  <button type="button" className={btn.icon} aria-label={`Edit ${t.title}`} title="Edit" onClick={() => setEdit({ id: Number(t.id), title: t.title, body: t.body })}>
+                  <Tip label="Edit" align="end">
+                  <button type="button" className={btn.icon} aria-label={`Edit ${t.title}`} onClick={() => setEdit({ id: Number(t.id), title: t.title, body: t.body })}>
                     <Pencil className="h-4 w-4" aria-hidden />
                   </button>
-                  <button type="button" className={btn.icon} aria-label={`Delete ${t.title}`} title="Delete" onClick={() => void remove(t)}>
+                  </Tip>
+                  <Tip label="Delete" align="end">
+                  <button type="button" className={btn.icon} aria-label={`Delete ${t.title}`} onClick={() => void remove(t)}>
                     <Trash2 className="h-4 w-4" aria-hidden />
                   </button>
+                  </Tip>
                 </span>
               )}
             </li>

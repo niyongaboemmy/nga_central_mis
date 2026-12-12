@@ -60,9 +60,14 @@ describe("CaseDetail", () => {
     const desk = deskWith(base);
     render(<CaseDetail desk={desk} scope="SCHOOL" id={7} onChanged={vi.fn()} />);
     expect(await screen.findByText("Missing maths mark")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /WhatsApp/ })).toHaveAttribute("href", "https://wa.me/250788123456");
+    for (const l of screen.getAllByRole("link", { name: /WhatsApp/ })) expect(l).toHaveAttribute("href", "https://wa.me/250788123456");
     expect(screen.queryByRole("button", { name: /Assign/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Reject/ })).toBeNull();
+    // Status changes read as actions, and phones get one labelled "Move to" menu.
+    expect(screen.getByRole("button", { name: "Move to Under review" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Move to$/ })).toBeInTheDocument();
+    // No reply yet: the next step is offered.
+    expect(screen.getByRole("button", { name: /Write a reply/ })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Reply to the parent"), { target: { value: "The mark is now on the report." } });
     fireEvent.click(screen.getByRole("radio", { name: "mark resolved" }));
     fireEvent.click(screen.getByRole("button", { name: /Send and resolve/ }));
