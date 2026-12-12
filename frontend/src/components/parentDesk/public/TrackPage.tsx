@@ -12,6 +12,7 @@ import { DeskError, publicDesk, type ParentCaseView } from "../../../api/parentD
 import { checkEmail } from "./rules";
 import { Counter, Field, PublicFrame, Spin, StepCard, btn, cx, input } from "./ui";
 import { DeskLangProvider, errorText, systemText, useDeskText } from "./i18n";
+import LanguagePrompt from "./LanguagePrompt";
 import { whenIn } from "./DoneView";
 
 const REF_RE = /^PHD-\d{4}-\d{5}$/;
@@ -30,6 +31,7 @@ const stageOf = (c: ParentCaseView) =>
 const TrackPage: React.FC = () => (
   <DeskLangProvider>
     <TrackView />
+    <LanguagePrompt />
   </DeskLangProvider>
 );
 

@@ -601,6 +601,16 @@ export const systemText = (t: DeskText, text: string | null) => {
 // Context
 // ---------------------------------------------------------------------------
 
+/** True once the parent has picked a language on this device. */
+export function langChosen(): boolean {
+  try {
+    const saved = localStorage.getItem(STORE_KEY);
+    return saved === "en" || saved === "rw";
+  } catch {
+    return true; // private mode: never nag
+  }
+}
+
 export function guessLang(): Lang {
   try {
     const saved = localStorage.getItem(STORE_KEY);
@@ -616,12 +626,14 @@ export function guessLang(): Lang {
   return "en";
 }
 
-const Ctx = createContext<{ lang: Lang; t: DeskText; setLang: (l: Lang) => void }>({ lang: "en", t: EN, setLang: () => undefined });
+const Ctx = createContext<{ lang: Lang; t: DeskText; setLang: (l: Lang) => void; chosen: boolean }>({ lang: "en", t: EN, setLang: () => undefined, chosen: true });
 
 export const DeskLangProvider: React.FC<{ children: React.ReactNode; initial?: Lang }> = ({ children, initial }) => {
   const [lang, setLangState] = useState<Lang>(() => initial ?? guessLang());
+  const [chosen, setChosen] = useState<boolean>(() => initial != null || langChosen());
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
+    setChosen(true);
     try {
       localStorage.setItem(STORE_KEY, l);
     } catch {
@@ -635,7 +647,7 @@ export const DeskLangProvider: React.FC<{ children: React.ReactNode; initial?: L
       document.documentElement.lang = prev;
     };
   }, [lang]);
-  const value = useMemo(() => ({ lang, t: TEXT[lang], setLang }), [lang, setLang]);
+  const value = useMemo(() => ({ lang, t: TEXT[lang], setLang, chosen }), [lang, setLang, chosen]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 };
 

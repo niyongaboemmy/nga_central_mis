@@ -47,6 +47,7 @@ const cont = () => fireEvent.click(screen.getByRole("button", { name: /continue/
 
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.setItem("amashuri.parentDesk.lang", "en");
   Object.values(desk).forEach((f) => f.mockReset());
   toast.mockReset();
   desk.schools.mockResolvedValue(schools);
@@ -232,5 +233,21 @@ describe("Parent Help Desk form", () => {
     expect(await screen.findByText(/Ntitwashoboye kohereza imeyili yemeza/)).toBeInTheDocument();
     expect(screen.getByText("120044")).toBeInTheDocument();
     localStorage.removeItem("amashuri.parentDesk.lang");
+  });
+
+  it("asks for a language on the first visit, once", async () => {
+    localStorage.removeItem("amashuri.parentDesk.lang");
+    const first = renderAt();
+    const dialog = await screen.findByRole("dialog", { name: /Choose your language/ });
+    expect(dialog).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /Kinyarwanda/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Choose your language/ })).not.toBeInTheDocument());
+    expect(localStorage.getItem("amashuri.parentDesk.lang")).toBe("rw");
+    expect(await screen.findByText("Ni irihe shuri?")).toBeInTheDocument();
+    first.unmount();
+
+    renderAt();
+    await screen.findByText("Ni irihe shuri?");
+    expect(screen.queryByRole("dialog", { name: /Choose your language/ })).not.toBeInTheDocument();
   });
 });
