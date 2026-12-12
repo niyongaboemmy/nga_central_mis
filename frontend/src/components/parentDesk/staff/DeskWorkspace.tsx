@@ -1,49 +1,81 @@
 /**
- * List + case side by side (one at a time on phones), the open case in the URL (?case=<id>),
- * refreshed every minute and when the tab comes back. Used by the school inbox and the console.
+ * The Parent Help Desk mail client, shared by the school inbox and the platform console.
+ * Gmail-like: folders on the left, the list in the middle, the open case on the right.
+ * The frame fills the screen under the app bar; only the folders, the list and the case
+ * scroll. On phones it is one column at a time: folders as chips, the list, then the case.
+ *
+ * The folder and the open case live in the URL (?f=<folder>&case=<id>). The list refreshes
+ * every minute and when the tab comes back. Keys: j / k next and previous case, Esc closes it.
  */
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { MousePointerClick } from "lucide-react";
+import { Inbox, Link2, RefreshCw, Search, ShieldAlert, UserRound, X, type LucideIcon } from "lucide-react";
+import { useViewportFit } from "../../elearning/ui/useViewportFit";
 import { publicDesk, type CaseFilter, type CaseRowView, type DeskApi } from "../../../api/parentDesk";
-import { CaseList } from "./CaseList";
 import CaseDetail from "./CaseDetail";
-import { card, cx } from "./deskUi";
+import { Avatar, OverdueChip, PriorityChip, SkeletonRows, StatusChip, cx, dueText, shortWhen } from "./deskUi";
+
+export interface Folder {
+  key: string;
+  label: string;
+  icon: LucideIcon;
+  filter: CaseFilter;
+  count?: number;
+  /** Red count: something is late or urgent. */
+  alert?: boolean;
+  /** Folders with the same group are listed under that heading. */
+  group?: string;
+}
 
 const DeskWorkspace: React.FC<{
   desk: DeskApi;
   scope: "SCHOOL" | "PLATFORM";
-  quick?: Array<{ key: keyof CaseFilter; value: string; label: string }>;
-  schools?: Array<{ tid: number | null; name: string }>;
-  initialFilter?: CaseFilter;
+  folders: Folder[];
+  /** Top of the folder column: the desk's name and a line about it. */
+  head: React.ReactNode;
+  /** Bottom of the folder column: settings, export. */
+  railFooter?: React.ReactNode;
+  /** Above the list (alerts prompt). */
+  listTop?: React.ReactNode;
+  /** The reading pane when no case is open. */
+  empty?: React.ReactNode;
+  /** Replaces the list and the case (settings). */
+  main?: React.ReactNode;
   onChanged?: () => void;
-  filterKey?: string;
-}> = ({ desk, scope, quick, schools, initialFilter, onChanged, filterKey }) => {
+  /** Picking a folder also leaves `main`. */
+  onFolder?: () => void;
+}> = ({ desk, scope, folders, head, railFooter, listTop, empty, main, onChanged, onFolder }) => {
   const [params, setParams] = useSearchParams();
   const selected = Number(params.get("case")) || null;
-  const [filter, setFilter] = useState<CaseFilter>(initialFilter ?? { status: "open" });
+  const folder = folders.find((f) => f.key === params.get("f")) ?? folders[0];
+  const [q, setQ] = useState("");
+  const filter = useMemo<CaseFilter>(() => ({ ...folder.filter, q: q.trim() || undefined }), [folder, q]);
   const [cases, setCases] = useState<CaseRowView[] | null>(null);
   const [restricted, setRestricted] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [categories, setCategories] = useState<Array<{ key: string; label: string }>>();
   const seq = useRef(0);
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  const height = useViewportFit(frame, { gap: 16, min: 460 });
 
-  // A tile in the page header can set the filter from outside.
-  useEffect(() => {
-    if (initialFilter) setFilter(initialFilter);
+  const load = useCallback(
+    async (manual = false) => {
+      const n = ++seq.current;
+      if (manual) setRefreshing(true);
+      try {
+        const out = await desk.cases(filter);
+        if (n !== seq.current) return;
+        setCases(out.cases);
+        setRestricted(out.restricted);
+      } catch {
+        if (n === seq.current) setCases((c) => c ?? []);
+      } finally {
+        if (manual) setRefreshing(false);
+      }
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterKey]);
-
-  const load = useCallback(async () => {
-    const n = ++seq.current;
-    try {
-      const out = await desk.cases(filter);
-      if (n !== seq.current) return;
-      setCases(out.cases);
-      setRestricted(out.restricted);
-    } catch {
-      if (n === seq.current) setCases((c) => c ?? []);
-    }
-  }, [desk, filter]);
+    [desk, JSON.stringify(filter)],
+  );
 
   useEffect(() => {
     setCases(null);
@@ -65,33 +97,280 @@ const DeskWorkspace: React.FC<{
       .catch(() => undefined);
   }, []);
 
-  const select = (id: number | null) => {
-    const next = new URLSearchParams(params);
-    if (id) next.set("case", String(id));
-    else next.delete("case");
-    setParams(next, { replace: !id });
+  const select = useCallback(
+    (id: number | null) => {
+      const next = new URLSearchParams(params);
+      if (id) next.set("case", String(id));
+      else next.delete("case");
+      setParams(next, { replace: !id || !!selected });
+    },
+    [params, selected, setParams],
+  );
+  const pickFolder = (key: string) => {
+    const next = new URLSearchParams();
+    if (key !== folders[0].key) next.set("f", key);
+    setParams(next);
+    setQ("");
+    onFolder?.();
   };
   const changed = () => {
     void load();
     onChanged?.();
   };
 
+  const index = cases && selected ? cases.findIndex((c) => c.id === selected) : -1;
+  const step = useCallback(
+    (by: number) => {
+      if (!cases?.length) return;
+      const i = index < 0 ? (by > 0 ? 0 : cases.length - 1) : index + by;
+      if (i >= 0 && i < cases.length) select(cases[i].id);
+    },
+    [cases, index, select],
+  );
+
+  // j / k like a mail client; Esc goes back to the list. Never while typing.
+  useEffect(() => {
+    if (main) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (e.key === "j") step(1);
+      else if (e.key === "k") step(-1);
+      else if (e.key === "Escape" && selected) select(null);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [main, step, select, selected]);
+
+  // Keep the open case in view in the list.
+  useEffect(() => {
+    if (selected) document.getElementById(`desk-row-${selected}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [selected, cases]);
+
+  const groups = useMemo(() => {
+    const out: Array<{ group?: string; items: Folder[] }> = [];
+    for (const f of folders) {
+      const last = out[out.length - 1];
+      if (last && last.group === f.group) last.items.push(f);
+      else out.push({ group: f.group, items: [f] });
+    }
+    return out;
+  }, [folders]);
+
+  const showCase = !main && selected;
+
   return (
-    <div className={cx(card, "grid h-[calc(100dvh-15rem)] min-h-[520px] overflow-hidden lg:grid-cols-[360px_minmax(0,1fr)]")}>
-      <div className={cx("min-h-0 border-slate-100 dark:border-gray-700/40 lg:border-r", selected ? "hidden lg:block" : "block")}>
-        <CaseList cases={cases} filter={filter} setFilter={setFilter} selected={selected} onSelect={select} scope={scope} restricted={restricted} quick={quick} schools={schools} />
-      </div>
-      <div className={cx("min-h-0", selected ? "block" : "hidden lg:block")}>
-        {selected ? (
-          <CaseDetail key={selected} desk={desk} scope={scope} id={selected} categories={categories} onBack={() => select(null)} onChanged={changed} onOpen={select} />
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center text-sm text-slate-500 dark:text-gray-400">
-            <MousePointerClick className="h-8 w-8 text-slate-300 dark:text-gray-600" aria-hidden />
-            Pick a case to read it and reply.
-          </div>
-        )}
-      </div>
+    <div
+      ref={setFrame}
+      style={height ? { height } : undefined}
+      className={cx(
+        "-mx-4 grid h-[calc(100dvh-6rem)] min-h-0 grid-cols-[minmax(0,1fr)] overflow-hidden border-y border-slate-200 bg-white dark:border-gray-800 dark:bg-gray-900 sm:mx-0 sm:rounded-3xl sm:border",
+        main ? "2xl:grid-cols-[232px_minmax(0,1fr)]" : "lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] 2xl:grid-cols-[232px_minmax(320px,400px)_minmax(0,1fr)]",
+      )}
+    >
+      {/* Folders: a column on wide screens (2xl), chips above the list below that. */}
+      <aside aria-label="Folders" className="hidden min-h-0 flex-col border-r border-slate-100 bg-slate-50/60 dark:border-gray-800 dark:bg-gray-950/40 2xl:flex">
+        <div className="px-4 pb-3 pt-4">{head}</div>
+        <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+          {groups.map((g, gi) => (
+            <div key={gi} className={gi ? "mt-4" : undefined}>
+              {g.group && <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-gray-500">{g.group}</p>}
+              <ul className="space-y-0.5">
+                {g.items.map((f) => (
+                  <li key={f.key}>
+                    <FolderButton f={f} active={!main && f.key === folder.key} onClick={() => pickFolder(f.key)} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+        {railFooter && <div className="border-t border-slate-100 p-2 dark:border-gray-800">{railFooter}</div>}
+      </aside>
+
+      {main ? (
+        <div className="min-h-0 overflow-y-auto">
+          <div className="border-b border-slate-100 px-4 py-3 dark:border-gray-800 2xl:hidden">{head}</div>
+          {main}
+        </div>
+      ) : (
+        <>
+          {/* The list */}
+          <section aria-label="Cases" className={cx("min-h-0 flex-col border-slate-100 dark:border-gray-800 lg:flex lg:border-r", showCase ? "hidden" : "flex")}>
+            <div className="space-y-2 border-b border-slate-100 px-3 pb-2 pt-3 dark:border-gray-800">
+              <div className="2xl:hidden">{head}</div>
+              <div className="flex items-center gap-1.5">
+                <label className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+                  <input
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder="Search reference, parent, child or title"
+                    aria-label="Search cases"
+                    className="h-10 w-full rounded-full border border-transparent bg-slate-100 pl-10 pr-9 text-base text-slate-900 placeholder:text-slate-500 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-400 dark:focus:bg-gray-900 sm:text-sm"
+                  />
+                  {q && (
+                    <button type="button" onClick={() => setQ("")} aria-label="Clear the search" className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-slate-200 dark:hover:bg-gray-700">
+                      <X className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  )}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void load(true)}
+                  aria-label="Refresh"
+                  title="Refresh"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-400 dark:hover:bg-gray-800"
+                >
+                  <RefreshCw className={cx("h-4 w-4", refreshing && "animate-spin")} aria-hidden />
+                </button>
+              </div>
+              {/* Folders as chips below 2xl */}
+              <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 2xl:hidden" role="tablist" aria-label="Folders">
+                {folders.map((f) => {
+                  const on = f.key === folder.key;
+                  return (
+                    <button
+                      key={f.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={on}
+                      onClick={() => pickFolder(f.key)}
+                      className={cx(
+                        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
+                        on ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-700 hover:border-blue-300 dark:border-gray-700 dark:text-gray-200",
+                      )}
+                    >
+                      <f.icon className="h-3.5 w-3.5" aria-hidden />
+                      {f.label}
+                      {!!f.count && <span className={cx("tabular-nums", on ? "text-white/90" : f.alert ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-gray-400")}>{f.count}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="flex items-center justify-between px-1 text-xs text-slate-500 dark:text-gray-400">
+                <span className="font-semibold text-slate-700 dark:text-gray-200">{folder.label}</span>
+                <span className="tabular-nums">{cases ? `${cases.length} ${cases.length === 1 ? "case" : "cases"}` : ""}</span>
+              </p>
+            </div>
+            {listTop}
+            {restricted > 0 && (
+              <p className="flex items-center gap-1.5 border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-600 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-300">
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-red-600" aria-hidden />
+                {restricted} child-safety {restricted === 1 ? "case is" : "cases are"} open for the safeguarding team only.
+              </p>
+            )}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              {cases === null ? (
+                <SkeletonRows />
+              ) : !cases.length ? (
+                <div className="flex flex-col items-center gap-2 px-6 py-16 text-center text-sm text-slate-500 dark:text-gray-400">
+                  <span className="grid h-12 w-12 place-items-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-300">
+                    <Inbox className="h-6 w-6" aria-hidden />
+                  </span>
+                  <p className="font-medium text-slate-700 dark:text-gray-200">{filter.q ? "No case matches the search" : "Nothing here"}</p>
+                  <p className="text-xs">{filter.q ? "Try a reference, a parent's or a child's name." : folder.key === folders[0].key ? "Parents' new concerns appear here." : "Pick another folder."}</p>
+                </div>
+              ) : (
+                <ul aria-label="Case list">
+                  {cases.map((c) => (
+                    <li key={c.id} id={`desk-row-${c.id}`}>
+                      <Row c={c} scope={scope} active={selected === c.id} onClick={() => select(c.id)} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          {/* The reading pane */}
+          <section aria-label="Case" className={cx("min-h-0 lg:block", showCase ? "block" : "hidden")}>
+            {selected ? (
+              <CaseDetail
+                key={selected}
+                desk={desk}
+                scope={scope}
+                id={selected}
+                categories={categories}
+                onBack={() => select(null)}
+                onChanged={changed}
+                onOpen={select}
+                nav={cases && index >= 0 ? { index, total: cases.length, prev: index > 0 ? () => step(-1) : undefined, next: index < cases.length - 1 ? () => step(1) : undefined } : undefined}
+              />
+            ) : (
+              <div className="h-full overflow-y-auto">{empty}</div>
+            )}
+          </section>
+        </>
+      )}
     </div>
+  );
+};
+
+const FolderButton: React.FC<{ f: Folder; active: boolean; onClick: () => void }> = ({ f, active, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-current={active ? "page" : undefined}
+    className={cx(
+      "flex w-full items-center gap-3 rounded-full px-3 py-2 text-left text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+      active ? "bg-blue-100 font-semibold text-blue-900 dark:bg-blue-500/20 dark:text-blue-100" : "text-slate-700 hover:bg-slate-200/60 dark:text-gray-300 dark:hover:bg-gray-800",
+    )}
+  >
+    <f.icon className={cx("h-4 w-4 shrink-0", active ? "text-blue-700 dark:text-blue-300" : f.alert && f.count ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-gray-400")} aria-hidden />
+    <span className="min-w-0 flex-1 truncate">{f.label}</span>
+    {!!f.count && (
+      <span className={cx("tabular-nums text-xs", f.alert ? "rounded-full bg-red-600 px-1.5 py-px font-semibold text-white" : active ? "font-semibold" : "font-medium text-slate-500 dark:text-gray-400")}>{f.count}</span>
+    )}
+  </button>
+);
+
+const Row: React.FC<{ c: CaseRowView; scope: "SCHOOL" | "PLATFORM"; active: boolean; onClick: () => void }> = ({ c, scope, active, onClick }) => {
+  const unread = c.status === "RECEIVED";
+  const open = !["RESOLVED", "CLOSED", "REJECTED"].includes(c.status);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? "true" : undefined}
+      className={cx(
+        "flex w-full gap-3 border-b border-slate-100 px-3 py-3 text-left transition-colors focus:outline-none focus-visible:bg-blue-50 dark:border-gray-800 dark:focus-visible:bg-blue-500/10",
+        active ? "bg-blue-50 dark:bg-blue-500/10" : unread ? "bg-white hover:bg-slate-50 dark:bg-gray-900 dark:hover:bg-gray-800/60" : "bg-slate-50/40 hover:bg-slate-50 dark:bg-gray-900 dark:hover:bg-gray-800/60",
+      )}
+    >
+      <Avatar name={c.parentName} status={c.status} />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-2">
+          <span className={cx("min-w-0 flex-1 truncate text-sm", unread ? "font-bold text-slate-900 dark:text-white" : "font-medium text-slate-700 dark:text-gray-200")}>
+            {c.parentName}
+            {c.students.length > 0 && <span className="font-normal text-slate-500 dark:text-gray-400"> · {c.students.join(", ")}</span>}
+          </span>
+          <span className={cx("shrink-0 text-[11px] tabular-nums", unread ? "font-bold text-blue-700 dark:text-blue-300" : "text-slate-500 dark:text-gray-400")}>{shortWhen(c.createdAt)}</span>
+        </span>
+        <span className="mt-0.5 flex items-center gap-1.5">
+          {unread && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600" aria-label="New" />}
+          <span className={cx("min-w-0 flex-1 truncate text-sm", unread ? "font-semibold text-slate-900 dark:text-white" : "text-slate-700 dark:text-gray-200")}>
+            {c.subject}
+            {c.snippet && <span className="font-normal text-slate-500 dark:text-gray-400"> — {c.snippet}</span>}
+          </span>
+        </span>
+        <span className="mt-1.5 flex flex-wrap items-center gap-1">
+          <StatusChip status={c.status} />
+          <PriorityChip priority={c.priority} safety={c.safety} />
+          {c.overdue ? <OverdueChip /> : open && !c.firstResponseAt && c.dueAt && <span className="text-[11px] text-slate-500 dark:text-gray-400">{dueText(c.dueAt)}</span>}
+          {scope === "PLATFORM" && c.school && <span className="truncate rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-gray-800 dark:text-gray-300">{c.school.name}</span>}
+          {c.linked && <Link2 className="h-3.5 w-3.5 text-blue-600" aria-label="Sent to several schools" />}
+          {c.assignee && (
+            <span className={cx("ml-auto inline-flex items-center gap-1 text-[11px]", c.mine ? "font-semibold text-blue-700 dark:text-blue-300" : "text-slate-500 dark:text-gray-400")}>
+              <UserRound className="h-3 w-3" aria-hidden /> {c.mine ? "You" : c.assignee.name}
+            </span>
+          )}
+        </span>
+      </span>
+    </button>
   );
 };
 

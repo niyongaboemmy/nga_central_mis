@@ -79,7 +79,14 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
     <ToastContext.Provider value={{ toasts, showToast, hideToast }}>
       {children}
       {/* Toast Container */}
-      <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2">
+      {/* Parent pages keep their main button at the bottom: show notices at the top there. */}
+      <div
+        className={
+          typeof window !== "undefined" && /^\/(parents|p)(\/|$)/.test(window.location.pathname)
+            ? "fixed inset-x-3 top-3 z-[100] flex flex-col items-center gap-2 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2"
+            : "fixed bottom-4 right-4 z-[100] flex flex-col gap-2"
+        }
+      >
         {toasts.map((toast) => (
           <div
             key={toast.id}

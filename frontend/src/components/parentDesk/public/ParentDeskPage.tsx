@@ -14,6 +14,7 @@ import {
   ArrowRight,
   BookOpen,
   Bus,
+  AlertCircle,
   Check,
   ClipboardCheck,
   HelpCircle,
@@ -334,7 +335,7 @@ const ParentDeskForm: React.FC = () => {
   // ---- states before the form ---------------------------------------------------------
   if (done)
     return (
-      <PublicFrame rail={<RailDone />}>
+      <PublicFrame rail={<RailDone urgent={done.cases.some((c) => c.priority === "URGENT")} />}>
         <DoneView result={done} onAnother={() => (setDone(null), setDraft(emptyDraft()), setStep("schools"), setConsent(false), setTouched({}), setShowAll({}))} />
       </PublicFrame>
     );
@@ -475,7 +476,7 @@ const ParentDeskForm: React.FC = () => {
         />
         <AnimatePresence mode="wait" initial={false} custom={dir}>
           <motion.div
-            className="mx-auto w-full max-w-3xl"
+            className="w-full"
             key={step}
             custom={dir}
             initial={reduced ? false : { opacity: 0, x: 16 * dir }}
@@ -508,12 +509,24 @@ const ParentDeskForm: React.FC = () => {
   );
 };
 
-const RailDone: React.FC = () => {
+const RailDone: React.FC<{ urgent: boolean }> = ({ urgent }) => {
   const { t } = useDeskText();
+  const steps = [t.after1, urgent ? t.after2Urgent : t.after2, t.after3];
   return (
     <div>
       <h2 className="text-2xl font-semibold leading-tight">{t.doneRail}</h2>
       <p className="mt-2 text-sm text-slate-500 dark:text-gray-400">{t.doneRailBlurb}</p>
+      <p className="mt-8 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">{t.whatNext}</p>
+      <ol className="mt-3 space-y-3">
+        {steps.map((s, i) => (
+          <li key={i} className="flex gap-3 text-sm text-slate-700 dark:text-gray-200">
+            <span className={cx("grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold", i === 0 ? "bg-blue-600 text-white" : "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300")}>
+              {i === 0 ? <Check className="h-3.5 w-3.5" aria-hidden /> : i + 1}
+            </span>
+            <span className="pt-0.5">{s}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 };
@@ -665,7 +678,12 @@ const StepYou: React.FC<StepProps & { cfg: DeskConfig; countryName: string; onSw
           error={errorFor("relationship")}
           options={cfg.relationships.map((r) => ({ value: r, label: t.relations[r] }))}
         />
-        {errorFor("relationship") && <p className="mt-1.5 text-xs font-medium text-red-600 dark:text-red-400">{errorFor("relationship")}</p>}
+        {errorFor("relationship") && (
+          <p className="mt-1.5 flex items-start gap-1.5 text-xs font-medium text-red-600 dark:text-red-400">
+            <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+            {errorFor("relationship")}
+          </p>
+        )}
       </div>
       <Field
         label={t.phone}
@@ -794,7 +812,7 @@ const StepChildren: React.FC<StepProps & { picked: DeskSchool[]; max: number; na
 
   const listError = errorFor("students");
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-slate-600 dark:text-gray-300">
           {t.childrenIntro} {many ? t.childrenMany : ""}

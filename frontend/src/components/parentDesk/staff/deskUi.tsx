@@ -1,11 +1,11 @@
 /** Small pieces shared by the school inbox and the platform console. Blue only, flat. */
 import React from "react";
-import { AlertTriangle, Clock, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Archive, Ban, CheckCircle2, Clock, Eye, Hourglass, Loader, ShieldAlert, Sparkles, type LucideIcon } from "lucide-react";
 import { STAFF_STATUS, type CaseStatus, type Priority } from "../../../api/parentDesk";
 
 export const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(" ");
 
-export const card = "rounded-2xl border border-slate-200 bg-white dark:border-gray-700/40 dark:bg-gray-800/40";
+export const card = "rounded-2xl border border-slate-200 bg-white dark:border-gray-800 dark:bg-gray-900";
 export const btn = {
   primary:
     "inline-flex items-center justify-center gap-1.5 rounded-full bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50",
@@ -16,19 +16,54 @@ export const btn = {
 export const field =
   "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 dark:border-gray-700 dark:bg-gray-900 dark:text-white";
 
-const STATUS_TONE: Record<CaseStatus, string> = {
-  RECEIVED: "bg-blue-600 text-white",
-  UNDER_REVIEW: "bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200",
-  IN_PROGRESS: "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300",
-  AWAITING_PARENT: "border border-blue-300 text-blue-700 dark:border-blue-500/50 dark:text-blue-300",
-  RESOLVED: "bg-slate-100 text-slate-700 dark:bg-gray-700 dark:text-gray-200",
-  CLOSED: "bg-slate-100 text-slate-500 dark:bg-gray-800 dark:text-gray-400",
-  REJECTED: "bg-slate-100 text-slate-500 dark:bg-gray-800 dark:text-gray-400",
+/**
+ * Each status has its own colour and icon, the same in the list, the chips and the case
+ * track, so staff can tell cases apart at a glance. Blue for the school's turn, amber
+ * while the parent has to answer, green when solved, grey when finished.
+ */
+export const STATUS_META: Record<CaseStatus, { icon: LucideIcon; chip: string; dot: string; soft: string }> = {
+  RECEIVED: { icon: Sparkles, chip: "bg-blue-600 text-white", dot: "bg-blue-600", soft: "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" },
+  UNDER_REVIEW: { icon: Eye, chip: "bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200", dot: "bg-blue-400", soft: "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300" },
+  IN_PROGRESS: { icon: Loader, chip: "bg-teal-50 text-teal-800 dark:bg-teal-500/15 dark:text-teal-200", dot: "bg-teal-500", soft: "bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300" },
+  AWAITING_PARENT: { icon: Hourglass, chip: "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200", dot: "bg-amber-500", soft: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300" },
+  RESOLVED: { icon: CheckCircle2, chip: "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200", dot: "bg-emerald-500", soft: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" },
+  CLOSED: { icon: Archive, chip: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300", dot: "bg-gray-400", soft: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300" },
+  REJECTED: { icon: Ban, chip: "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400", dot: "bg-gray-300 dark:bg-gray-600", soft: "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400" },
 };
 
-export const StatusChip: React.FC<{ status: CaseStatus }> = ({ status }) => (
-  <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold", STATUS_TONE[status])}>{STAFF_STATUS[status]}</span>
-);
+export const StatusChip: React.FC<{ status: CaseStatus; className?: string }> = ({ status, className }) => {
+  const m = STATUS_META[status];
+  const Icon = m.icon;
+  return (
+    <span className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", m.chip, className)}>
+      <Icon className="h-3 w-3" aria-hidden />
+      {STAFF_STATUS[status]}
+    </span>
+  );
+};
+
+/** Initials in a circle, tinted by the case status. */
+export const Avatar: React.FC<{ name: string; status?: CaseStatus; size?: "sm" | "md" }> = ({ name, status, size = "md" }) => {
+  const initials =
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase())
+      .join("") || "?";
+  return (
+    <span
+      aria-hidden
+      className={cx(
+        "grid shrink-0 place-items-center rounded-full font-semibold",
+        size === "sm" ? "h-8 w-8 text-xs" : "h-10 w-10 text-sm",
+        status ? STATUS_META[status].soft : "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
+      )}
+    >
+      {initials}
+    </span>
+  );
+};
 
 export const PriorityChip: React.FC<{ priority: Priority; safety?: boolean }> = ({ priority, safety }) => {
   if (safety)
@@ -61,6 +96,15 @@ export const ago = (iso: string | null | undefined) => {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+};
+/** Gmail-style list time: "14:05" today, "12 Dec" this year, "12/12/25" before. */
+export const shortWhen = (iso: string | null | undefined) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return d.toLocaleDateString(undefined, { day: "2-digit", month: "2-digit", year: "2-digit" });
 };
 export const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";

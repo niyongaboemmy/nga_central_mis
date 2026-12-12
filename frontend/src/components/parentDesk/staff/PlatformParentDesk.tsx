@@ -4,12 +4,12 @@
  * (app & sign-in) or escalated; anything else is the school's to handle.
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowUpRight, Clock, Download, Inbox, Timer } from "lucide-react";
+import { AlertTriangle, Archive, ArrowUpRight, Clock, Download, Inbox, Layers, MessageSquareHeart, School, Timer } from "lucide-react";
 import { useToast } from "../../../contexts/ToastContext";
-import { platformDesk, type CaseFilter, type DeskOverview } from "../../../api/parentDesk";
-import DeskWorkspace from "./DeskWorkspace";
+import { platformDesk, type DeskOverview } from "../../../api/parentDesk";
+import DeskWorkspace, { type Folder } from "./DeskWorkspace";
 import AlertsPrompt from "./AlertsPrompt";
-import { btn, card, cx } from "./deskUi";
+import { card, cx } from "./deskUi";
 
 const Tile: React.FC<{ label: string; value: number | string | undefined; icon: React.ElementType; attention?: boolean; onClick?: () => void; active?: boolean }> = ({ label, value, icon: Icon, attention, onClick, active }) => (
   <button
@@ -61,7 +61,6 @@ const Trend: React.FC<{ days: DeskOverview["days"] }> = ({ days }) => {
 const PlatformParentDesk: React.FC = () => {
   const { showToast } = useToast();
   const [o, setO] = useState<DeskOverview | null>(null);
-  const [tile, setTile] = useState<{ key: string; filter: CaseFilter }>({ key: "open", filter: { status: "open" } });
   const [exporting, setExporting] = useState(false);
   const load = useCallback(() => {
     platformDesk
@@ -74,7 +73,6 @@ const PlatformParentDesk: React.FC = () => {
     const t = window.setInterval(() => document.visibilityState === "visible" && load(), 60_000);
     return () => window.clearInterval(t);
   }, [load]);
-  const schools = useMemo(() => o?.bySchool.map((s) => ({ tid: s.tid, name: s.name })) ?? [], [o]);
   const exportCsv = async () => {
     setExporting(true);
     try {
@@ -87,61 +85,66 @@ const PlatformParentDesk: React.FC = () => {
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <AlertsPrompt />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Tile label="Open" value={o?.open} icon={Inbox} active={tile.key === "open"} onClick={() => setTile({ key: "open", filter: { status: "open" } })} />
-        <Tile label="Urgent" value={o?.urgent} icon={AlertTriangle} attention={!!o?.urgent} active={tile.key === "urgent"} onClick={() => setTile({ key: "urgent", filter: { status: "open", priority: "URGENT" } })} />
-        <Tile label="Overdue" value={o?.overdue} icon={Clock} attention={!!o?.overdue} active={tile.key === "overdue"} onClick={() => setTile({ key: "overdue", filter: { status: "open", overdue: "1" } })} />
-        <Tile label="For Amashuri" value={o?.escalated} icon={ArrowUpRight} active={tile.key === "escalated"} onClick={() => setTile({ key: "escalated", filter: { status: "open", escalated: "1" } })} />
-        <Tile label="Median first reply" value={o ? (o.medianFirstResponseHours === null ? "—" : `${o.medianFirstResponseHours} h`) : undefined} icon={Timer} />
-      </div>
-      {o && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <Trend days={o.days} />
-          <section className={cx(card, "p-4")}>
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold">By school</p>
-              <button type="button" className={btn.ghost} disabled={exporting} onClick={() => void exportCsv()}>
-                <Download className="h-3.5 w-3.5" aria-hidden /> {exporting ? "Exporting…" : "Export"}
-              </button>
-            </div>
-            {!o.bySchool.length ? (
-              <p className="mt-3 text-sm text-slate-500">No case yet.</p>
-            ) : (
-              <ul className="mt-2 max-h-28 space-y-1 overflow-y-auto">
-                {o.bySchool.map((s) => (
-                  <li key={String(s.tid)}>
-                    <button type="button" onClick={() => setTile({ key: `school-${s.tid}`, filter: { status: "open", tid: s.tid ? String(s.tid) : undefined } })} className="flex w-full items-center justify-between rounded-full px-3 py-1 text-sm hover:bg-blue-50 dark:hover:bg-blue-500/10">
-                      <span className="truncate">{s.name}</span>
-                      <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums">
-                        {s.overdue > 0 && <span className="font-semibold text-red-600">{s.overdue} late</span>}
-                        <span className="font-semibold">{s.open}</span>
-                        <span className="text-slate-400">/ {s.total}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-      )}
-      <DeskWorkspace
-        desk={platformDesk}
-        scope="PLATFORM"
-        initialFilter={tile.filter}
-        filterKey={tile.key}
-        onChanged={load}
-        schools={schools}
-        quick={[
-          { key: "priority", value: "URGENT", label: "Urgent" },
-          { key: "overdue", value: "1", label: "Overdue" },
-          { key: "escalated", value: "1", label: "For Amashuri" },
-        ]}
-      />
+  const folders: Folder[] = useMemo(
+    () => [
+      { key: "open", label: "Open", icon: Inbox, filter: { status: "open" }, count: o?.open },
+      { key: "amashuri", label: "For Amashuri", icon: ArrowUpRight, filter: { status: "open", escalated: "1" }, count: o?.escalated },
+      { key: "overdue", label: "Overdue", icon: Clock, filter: { status: "open", overdue: "1" }, count: o?.overdue, alert: true, group: "Needs attention" },
+      { key: "urgent", label: "Urgent", icon: AlertTriangle, filter: { status: "open", priority: "URGENT" }, count: o?.urgent, alert: true, group: "Needs attention" },
+      ...(o?.bySchool ?? [])
+        .filter((x) => x.tid)
+        .map((x) => ({ key: `school-${x.tid}`, label: x.name, icon: School, filter: { status: "open", tid: String(x.tid) }, count: x.overdue || x.open || undefined, alert: x.overdue > 0, group: "Schools" })),
+      { key: "done", label: "Resolved & closed", icon: Archive, filter: { status: "done" }, group: "Archive" },
+      { key: "all", label: "All cases", icon: Layers, filter: { status: "all" }, group: "Archive" },
+    ],
+    [o],
+  );
+
+  const head = (
+    <div className="flex items-center gap-3">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-blue-600 text-white">
+        <MessageSquareHeart className="h-5 w-5" aria-hidden />
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate text-base font-semibold leading-tight">Parent Help Desk</span>
+        <span className="block truncate text-xs text-slate-500 dark:text-gray-400">Every school · views are logged</span>
+      </span>
     </div>
+  );
+  const railFooter = (
+    <button
+      type="button"
+      disabled={exporting}
+      onClick={() => void exportCsv()}
+      className="flex w-full items-center gap-3 rounded-full px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-200/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-60 dark:text-gray-300 dark:hover:bg-gray-800"
+    >
+      {exporting ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-blue-600" aria-hidden /> : <Download className="h-4 w-4 text-slate-500 dark:text-gray-400" aria-hidden />}
+      {exporting ? "Exporting…" : "Export to CSV"}
+    </button>
+  );
+
+  return (
+    <DeskWorkspace
+      desk={platformDesk}
+      scope="PLATFORM"
+      folders={folders}
+      head={head}
+      railFooter={railFooter}
+      onChanged={load}
+      empty={
+        <div className="mx-auto max-w-3xl space-y-4 p-6">
+          <AlertsPrompt />
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Tile label="Open" value={o?.open} icon={Inbox} />
+            <Tile label="Urgent" value={o?.urgent} icon={AlertTriangle} attention={!!o?.urgent} />
+            <Tile label="Overdue" value={o?.overdue} icon={Clock} attention={!!o?.overdue} />
+            <Tile label="Median first reply" value={o ? (o.medianFirstResponseHours === null ? "—" : `${o.medianFirstResponseHours} h`) : undefined} icon={Timer} />
+          </div>
+          {o ? <Trend days={o.days} /> : <div className="h-40 animate-pulse rounded-2xl bg-slate-100 dark:bg-gray-800" />}
+          <p className="text-center text-sm text-slate-500 dark:text-gray-400">Pick a case to read it. Each school is a folder on the left.</p>
+        </div>
+      }
+    />
   );
 };
 

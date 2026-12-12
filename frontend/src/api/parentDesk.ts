@@ -164,6 +164,8 @@ export interface CaseRowView {
   safety: boolean;
   route: "SCHOOL" | "AMASHURI";
   subject: string;
+  /** First 160 characters of the message (list preview). */
+  snippet?: string;
   parentName: string;
   contactPref: ContactPref;
   students: string[];

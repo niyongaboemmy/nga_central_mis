@@ -219,7 +219,8 @@ export const StepCard: React.FC<{ title: string; kicker?: string; aside?: React.
       {aside}
     </div>
     <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-3 sm:px-6 lg:px-8">
-      {children}
+      {/* One content width on every step, lined up with the title. */}
+      <div className="max-w-3xl">{children}</div>
     </div>
     {footer && (
       <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-gray-800 dark:bg-gray-900/95 sm:px-6 lg:static lg:rounded-b-2xl lg:px-8 lg:py-4">
