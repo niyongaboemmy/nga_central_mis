@@ -17,7 +17,15 @@ const initialsOf = (name: string) =>
 const SchoolMark: React.FC<{ name: string; logoUrl?: string | null; size?: keyof typeof SIZES; className?: string }> = ({ name, logoUrl, size = "md", className = "" }) => {
   const [broken, setBroken] = useState(false);
   if (logoUrl && !broken) {
-    return <img src={logoUrl} alt="" onError={() => setBroken(true)} className={`${SIZES[size]} shrink-0 rounded-lg object-contain bg-white ${className}`} />;
+    // The white backing (for transparent logos) is inset 1px: painted under the image's own
+    // rounded edge, Chrome blends it into the anti-aliased curve and a light hairline shows
+    // around every opaque logo on dark surfaces.
+    return (
+      <span className={`${SIZES[size]} relative block shrink-0 rounded-lg ${className}`}>
+        <span aria-hidden="true" className="absolute inset-px rounded-[inherit] bg-white" />
+        <img src={logoUrl} alt="" onError={() => setBroken(true)} className="relative block h-full w-full rounded-[inherit] object-contain" />
+      </span>
+    );
   }
   return (
     <span aria-hidden="true" className={`${SIZES[size]} shrink-0 rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200 font-bold flex items-center justify-center ${className}`}>
