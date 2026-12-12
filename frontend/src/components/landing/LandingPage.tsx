@@ -85,6 +85,9 @@ const Nav: React.FC = () => {
           ))}
         </ul>
         <div className="flex items-center gap-3">
+          <Link to="/parents" className="hidden text-[13px] text-[var(--lp-text)]/80 hover:text-[var(--lp-text)] sm:inline">
+            Parents
+          </Link>
           <a href={misHref("/login")} className="hidden text-[13px] text-[var(--lp-text)]/80 hover:text-[var(--lp-text)] sm:inline">
             Sign in
           </a>
@@ -287,6 +290,7 @@ const Footer: React.FC = () => (
       <nav className="flex flex-wrap items-center gap-x-5 gap-y-2" aria-label="Footer">
         <a href="/privacy/" className="hover:text-[var(--lp-text)] hover:underline">Privacy</a>
         <a href="/terms/" className="hover:text-[var(--lp-text)] hover:underline">Terms</a>
+        <Link to="/parents" className="hover:text-[var(--lp-text)] hover:underline">Parent Help Desk</Link>
         <Link to="/developers" className="hover:text-[var(--lp-text)] hover:underline">Developers</Link>
         <a href={misHref("/login")} className="hover:text-[var(--lp-text)] hover:underline">Sign in</a>
         <span>© {new Date().getFullYear()} Amashuri</span>

@@ -4,7 +4,8 @@
  * The same build is served on two hosts:
  *  - VITE_REGISTRATION_SITE_URL (https://amashuri.com): a school starts here.
  *    "/" is the landing page, /register the registration wizard, /onboarding the
- *    applicant tracker, /developers the integration guide; everything else is sent to the MIS app.
+ *    applicant tracker, /developers the integration guide, /parents the Parent Help Desk (and /p/<token>,
+ *    its short links); everything else is sent to the MIS app.
  *  - VITE_MIS_APP_URL (https://mis.amashuri.com): the MIS itself.
  *
  * Unset (local dev, tests): there is one host and everything stays relative.
@@ -33,13 +34,19 @@ export function isRegistrationSite(host: string = window.location.host): boolean
 }
 
 /** Paths the registration site serves itself. */
-export const REGISTRATION_SITE_PATHS = ["/", "/register", "/onboarding", "/developers"];
+export const REGISTRATION_SITE_PATHS = ["/", "/register", "/onboarding", "/developers", "/parents", "/p"];
 
 /** Where "Register your school" goes: the registration site when it is another host. */
 export function registerSchoolHref(): string {
   const site = registrationSiteUrl();
   if (isRegistrationSite()) return "/register";
   return site ? `${site}/register` : "/register-school";
+}
+
+/** The public Parent Help Desk link a school shares (amashuri.com/parents/<slug>). */
+export function parentDeskHref(slug?: string | null): string {
+  const base = registrationSiteUrl() || window.location.origin;
+  return `${base}/parents${slug ? `/${slug}` : ""}`;
 }
 
 /** The MIS URL for `path` (absolute when on the registration site). */

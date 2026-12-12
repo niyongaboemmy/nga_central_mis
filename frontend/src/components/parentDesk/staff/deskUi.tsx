@@ -1,0 +1,85 @@
+/** Small pieces shared by the school inbox and the platform console. Blue only, flat. */
+import React from "react";
+import { AlertTriangle, Clock, ShieldAlert } from "lucide-react";
+import { STAFF_STATUS, type CaseStatus, type Priority } from "../../../api/parentDesk";
+
+export const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(" ");
+
+export const card = "rounded-2xl border border-slate-200 bg-white dark:border-gray-700/40 dark:bg-gray-800/40";
+export const btn = {
+  primary:
+    "inline-flex items-center justify-center gap-1.5 rounded-full bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50",
+  ghost:
+    "inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800",
+  icon: "inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white",
+};
+export const field =
+  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 dark:border-gray-700 dark:bg-gray-900 dark:text-white";
+
+const STATUS_TONE: Record<CaseStatus, string> = {
+  RECEIVED: "bg-blue-600 text-white",
+  UNDER_REVIEW: "bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200",
+  IN_PROGRESS: "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300",
+  AWAITING_PARENT: "border border-blue-300 text-blue-700 dark:border-blue-500/50 dark:text-blue-300",
+  RESOLVED: "bg-slate-100 text-slate-700 dark:bg-gray-700 dark:text-gray-200",
+  CLOSED: "bg-slate-100 text-slate-500 dark:bg-gray-800 dark:text-gray-400",
+  REJECTED: "bg-slate-100 text-slate-500 dark:bg-gray-800 dark:text-gray-400",
+};
+
+export const StatusChip: React.FC<{ status: CaseStatus }> = ({ status }) => (
+  <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold", STATUS_TONE[status])}>{STAFF_STATUS[status]}</span>
+);
+
+export const PriorityChip: React.FC<{ priority: Priority; safety?: boolean }> = ({ priority, safety }) => {
+  if (safety)
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+        <ShieldAlert className="h-3 w-3" aria-hidden /> Child safety
+      </span>
+    );
+  if (priority === "URGENT" || priority === "HIGH")
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-300">
+        <AlertTriangle className="h-3 w-3" aria-hidden /> {priority === "URGENT" ? "Urgent" : "High"}
+      </span>
+    );
+  if (priority === "LOW") return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-gray-800 dark:text-gray-400">Low</span>;
+  return null;
+};
+
+export const OverdueChip: React.FC = () => (
+  <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+    <Clock className="h-3 w-3" aria-hidden /> Overdue
+  </span>
+);
+
+export const ago = (iso: string | null | undefined) => {
+  if (!iso) return "";
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+};
+export const when = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+/** "due in 5 h" / "3 h late" */
+export const dueText = (iso: string | null) => {
+  if (!iso) return "";
+  const h = (Date.parse(iso) - Date.now()) / 3600_000;
+  if (h >= 0) return h < 1 ? `due in ${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `due in ${Math.round(h)} h` : `due ${new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  return -h < 48 ? `${Math.round(-h)} h late` : `${Math.round(-h / 24)} d late`;
+};
+
+export const SkeletonRows: React.FC<{ rows?: number }> = ({ rows = 6 }) => (
+  <ul role="status" aria-busy="true" aria-label="Loading cases" className="divide-y divide-slate-100 dark:divide-gray-700/40">
+    {Array.from({ length: rows }).map((_, i) => (
+      <li key={i} className="space-y-2 p-3">
+        <div className="h-3 w-24 animate-pulse rounded-full bg-slate-100 dark:bg-gray-700" />
+        <div className="h-4 w-3/4 animate-pulse rounded-full bg-slate-100 dark:bg-gray-700" />
+        <div className="h-3 w-1/2 animate-pulse rounded-full bg-slate-100 dark:bg-gray-700" />
+      </li>
+    ))}
+  </ul>
+);
