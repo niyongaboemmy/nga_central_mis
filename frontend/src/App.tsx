@@ -1168,7 +1168,7 @@ function App() {
               path="/parent-desk"
               element={
                 <ProtectedRoute>
-                  <SystemLayoutWrapper>
+                  <SystemLayoutWrapper fullWidth>
                     <Suspense fallback={null}>
                       <ParentDeskInbox />
                     </Suspense>

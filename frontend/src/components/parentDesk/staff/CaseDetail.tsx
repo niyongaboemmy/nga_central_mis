@@ -8,6 +8,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  MoreHorizontal,
+  SlidersHorizontal,
   Ban,
   Check,
   CheckCircle2,
@@ -37,7 +41,7 @@ import {
   type DeskApi,
   type Priority,
 } from "../../../api/parentDesk";
-import { OverdueChip, PriorityChip, StatusChip, btn, card, cx, dueText, field, when } from "./deskUi";
+import { Avatar, OverdueChip, PriorityChip, STATUS_META, StatusChip, btn, card, cx, dueText, field, when } from "./deskUi";
 
 const REL: Record<string, string> = { MOTHER: "Mother", FATHER: "Father", GUARDIAN: "Guardian", OTHER: "Other" };
 const PREF: Record<string, string> = { CALL: "a call", WHATSAPP: "WhatsApp", EMAIL: "e-mail", SMS: "SMS" };
@@ -52,7 +56,9 @@ const CaseDetail: React.FC<{
   onBack?: () => void;
   onChanged: () => void;
   onOpen?: (id: number) => void;
-}> = ({ desk, scope, id, categories, onBack, onChanged, onOpen }) => {
+  /** Where this case sits in the list, for the previous / next arrows. */
+  nav?: { index: number; total: number; prev?: () => void; next?: () => void };
+}> = ({ desk, scope, id, categories, onBack, onChanged, onOpen, nav }) => {
   const { showToast } = useToast();
   const [c, setC] = useState<CaseDetailView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,145 +141,206 @@ const CaseDetail: React.FC<{
     }
   };
 
+  const contact = !c.anonymised && (
+    <div className="flex flex-wrap gap-1.5">
+      <a href={`tel:${c.phone}`} className={btn.ghost}>
+        <Phone className="h-3.5 w-3.5" aria-hidden /> Call
+      </a>
+      <a href={`https://wa.me/${digits}`} target="_blank" rel="noopener noreferrer" className={btn.ghost}>
+        <MessageCircle className="h-3.5 w-3.5" aria-hidden /> WhatsApp
+      </a>
+      <a href={`mailto:${c.email}?subject=${encodeURIComponent(c.reference)}`} className={btn.ghost}>
+        <Mail className="h-3.5 w-3.5" aria-hidden /> E-mail
+      </a>
+    </div>
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* header */}
-      <div className="border-b border-slate-100 px-4 py-3 dark:border-gray-700/40 sm:px-5">
-        <div className="flex items-start gap-2">
-          {onBack && (
-            <button type="button" className={cx(btn.icon, "lg:hidden")} aria-label="Back to the list" onClick={onBack}>
-              <ArrowLeft className="h-4 w-4" aria-hidden />
-            </button>
-          )}
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-mono text-xs font-semibold text-blue-700 dark:text-blue-300">{c.reference}</span>
-              <StatusChip status={c.status} />
-              <PriorityChip priority={c.priority} safety={c.safety} />
-              {c.overdue && <OverdueChip />}
-              {c.escalated && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:bg-blue-500/20 dark:text-blue-200">Escalated to Amashuri</span>}
-            </div>
-            <h2 className="mt-1 text-lg font-semibold leading-snug">{c.subject}</h2>
-            <p className="text-xs text-slate-500 dark:text-gray-400">
-              {c.categoryLabel} · {scope === "PLATFORM" ? `${c.schoolName} · ` : ""}received {when(c.createdAt)}
-              {!c.firstResponseAt && c.dueAt && ["RECEIVED", "UNDER_REVIEW", "IN_PROGRESS"].includes(c.status) && <> · first reply {dueText(c.dueAt)}</>}
-            </p>
-          </div>
-        </div>
+      {/* toolbar */}
+      <div className="flex min-h-[56px] items-center gap-1 border-b border-slate-100 px-2 py-2 dark:border-gray-800 sm:px-3">
+        {onBack && (
+          <button type="button" className={cx(btn.icon, "h-10 w-10")} aria-label="Back to the list" title="Back to the list (Esc)" onClick={onBack}>
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+          </button>
+        )}
         <Actions c={c} scope={scope} busy={busy} panel={panel} setPanel={setPanel} run={run} />
-        <AnimatePresence>
-          {panel && (
-            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-              <PanelBody panel={panel} c={c} busy={busy} run={run} close={() => setPanel(null)} categories={categories} />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {nav && (
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2 text-xs tabular-nums text-slate-500 dark:text-gray-400">
+            <span className="hidden px-1 2xl:inline">
+              {nav.index + 1} of {nav.total}
+            </span>
+            <button type="button" className={cx(btn.icon, "h-9 w-9")} disabled={!nav.prev} onClick={nav.prev} aria-label="Previous case" title="Previous case (k)">
+              <ChevronLeft className="h-4 w-4" aria-hidden />
+            </button>
+            <button type="button" className={cx(btn.icon, "h-9 w-9")} disabled={!nav.next} onClick={nav.next} aria-label="Next case" title="Next case (j)">
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        )}
       </div>
+      <AnimatePresence>
+        {panel && (
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden border-b border-slate-100 px-3 pb-3 dark:border-gray-800 sm:px-5">
+            <PanelBody panel={panel} c={c} busy={busy} run={run} close={() => setPanel(null)} categories={categories} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* body */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_260px]">
-          <div className="space-y-4">
-            <section className={cx(card, "p-4")}>
-              <LongText text={c.description} />
-            </section>
-            {c.siblings.length > 0 && (
-              <section className="rounded-2xl bg-blue-50 p-3 text-sm text-blue-950 dark:bg-blue-500/10 dark:text-blue-50">
-                <p className="flex items-center gap-1.5 font-semibold">
-                  <Link2 className="h-4 w-4" aria-hidden /> Same parent, same concern, sent to {c.siblings.length + 1} schools
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {c.siblings.map((s) => (
-                    <button key={s.id} type="button" onClick={() => onOpen?.(s.id)} className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 font-mono text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:bg-gray-900 dark:text-blue-300">
-                      {s.reference} · {STAFF_STATUS[s.status]}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
-            <Timeline c={c} />
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
+          <h2 className="text-xl font-semibold leading-snug tracking-tight sm:text-2xl">{c.subject}</h2>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <StatusChip status={c.status} />
+            <PriorityChip priority={c.priority} safety={c.safety} />
+            {c.overdue && <OverdueChip />}
+            {c.escalated && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:bg-blue-500/20 dark:text-blue-200">Escalated to Amashuri</span>}
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-gray-800 dark:text-gray-300">{c.categoryLabel}</span>
+            <span className="font-mono text-[11px] font-semibold text-slate-500 dark:text-gray-400">{c.reference}</span>
           </div>
-          <aside className="space-y-4">
-            <section className={cx(card, "p-4")}>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">Parent</p>
-              <p className="mt-1 font-semibold">{c.parentName}</p>
-              <p className="text-xs text-slate-500 dark:text-gray-400">
-                {REL[c.relationship] ?? c.relationship} · prefers {PREF[c.contactPref] ?? c.contactPref} · {c.language === "rw" ? "Kinyarwanda" : c.language === "fr" ? "Français" : "English"}
-              </p>
-              {!c.anonymised && (
-                <>
-                  <p className="mt-2 break-all text-sm tabular-nums">{c.phone ? parsePhoneNumberFromString(c.phone)?.formatInternational() ?? c.phone : ""}</p>
-                  <p className="break-all text-sm">{c.email}</p>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    <a href={`tel:${c.phone}`} className={btn.ghost}>
-                      <Phone className="h-3.5 w-3.5" aria-hidden /> Call
-                    </a>
-                    <a href={`https://wa.me/${digits}`} target="_blank" rel="noopener noreferrer" className={btn.ghost}>
-                      <MessageCircle className="h-3.5 w-3.5" aria-hidden /> WhatsApp
-                    </a>
-                    <a href={`mailto:${c.email}?subject=${encodeURIComponent(c.reference)}`} className={btn.ghost}>
-                      <Mail className="h-3.5 w-3.5" aria-hidden /> E-mail
-                    </a>
+          <StatusTrack status={c.status} />
+
+          <div className="mt-5 grid gap-5 2xl:grid-cols-[minmax(0,1fr)_280px]">
+            <div className="min-w-0 space-y-4">
+              {/* The parent's message, like an e-mail */}
+              <article className={cx(card, "p-4 sm:p-5")}>
+                <header className="flex items-start gap-3">
+                  <Avatar name={c.parentName} status={c.status} />
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                      <span className="font-semibold">{c.parentName}</span>
+                      <span className="text-xs text-slate-500 dark:text-gray-400">
+                        {REL[c.relationship] ?? c.relationship} of {c.students.map((s) => s.name).join(", ")}
+                      </span>
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-gray-400">
+                      to {scope === "PLATFORM" ? c.schoolName : "your school"} · {when(c.createdAt)}
+                      {!c.firstResponseAt && c.dueAt && ["RECEIVED", "UNDER_REVIEW", "IN_PROGRESS"].includes(c.status) && <> · first reply {dueText(c.dueAt)}</>}
+                    </p>
                   </div>
-                </>
+                </header>
+                <div className="mt-4">
+                  <LongText text={c.description} />
+                </div>
+              </article>
+              {c.siblings.length > 0 && (
+                <section className="rounded-2xl bg-blue-50 p-3 text-sm text-blue-950 dark:bg-blue-500/10 dark:text-blue-50">
+                  <p className="flex items-center gap-1.5 font-semibold">
+                    <Link2 className="h-4 w-4" aria-hidden /> Same parent, same concern, sent to {c.siblings.length + 1} schools
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {c.siblings.map((s) => (
+                      <button key={s.id} type="button" onClick={() => onOpen?.(s.id)} className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 font-mono text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:bg-gray-900 dark:text-blue-300">
+                        {s.reference} · {STAFF_STATUS[s.status]}
+                      </button>
+                    ))}
+                  </div>
+                </section>
               )}
-              {c.deliveryProblem && <p className="mt-3 rounded-xl bg-red-50 p-2 text-xs font-medium text-red-700 dark:bg-red-500/10 dark:text-red-300">An e-mail to this parent failed. Reach them by phone.</p>}
-            </section>
-            <Students c={c} scope={scope} id={id} onChange={setC} onChanged={onChanged} />
-            <section className={cx(card, "p-4")}>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">Handled by</p>
-              <p className="mt-1 text-sm font-medium">{c.assignee ? c.assignee.name : <span className="text-slate-500">Nobody yet</span>}</p>
-            </section>
-          </aside>
+              <Timeline c={c} />
+            </div>
+            <aside className="grid content-start gap-3 sm:grid-cols-2 2xl:grid-cols-1">
+              <section className={cx(card, "p-4")}>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">Parent</p>
+                <p className="mt-1 font-semibold">{c.parentName}</p>
+                <p className="text-xs text-slate-500 dark:text-gray-400">
+                  {REL[c.relationship] ?? c.relationship} · prefers {PREF[c.contactPref] ?? c.contactPref} · {c.language === "rw" ? "Kinyarwanda" : c.language === "fr" ? "Français" : "English"}
+                </p>
+                {!c.anonymised && (
+                  <>
+                    <p className="mt-2 break-all text-sm tabular-nums">{c.phone ? parsePhoneNumberFromString(c.phone)?.formatInternational() ?? c.phone : ""}</p>
+                    <p className="break-all text-sm">{c.email}</p>
+                    <div className="mt-3">{contact}</div>
+                  </>
+                )}
+                {c.deliveryProblem && <p className="mt-3 rounded-xl bg-red-50 p-2 text-xs font-medium text-red-700 dark:bg-red-500/10 dark:text-red-300">An e-mail to this parent failed. Reach them by phone.</p>}
+              </section>
+              <div className="grid content-start gap-3">
+                <Students c={c} scope={scope} id={id} onChange={setC} onChanged={onChanged} />
+                <section className={cx(card, "flex items-center gap-3 p-4")}>
+                  {c.assignee ? <Avatar name={c.assignee.name} size="sm" /> : <span className="grid h-8 w-8 place-items-center rounded-full border border-dashed border-slate-300 text-slate-400 dark:border-gray-600"><UserPlus className="h-3.5 w-3.5" aria-hidden /></span>}
+                  <span>
+                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">Handled by</span>
+                    <span className="block text-sm font-medium">{c.assignee ? (c.mine ? `${c.assignee.name} (you)` : c.assignee.name) : <span className="text-slate-500">Nobody yet</span>}</span>
+                  </span>
+                </section>
+              </div>
+            </aside>
+          </div>
         </div>
       </div>
 
       {/* composer */}
       {(c.can.reply || c.can.note) && !c.anonymised && (
-        <div className="border-t border-slate-100 px-4 py-3 dark:border-gray-700/40 sm:px-5">
-          <div role="tablist" aria-label="Message type" className="mb-2 flex gap-1">
-            {c.can.reply && (
-              <button type="button" role="tab" aria-selected={mode === "reply"} onClick={() => setMode("reply")} className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", mode === "reply" ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100 dark:text-gray-300 dark:hover:bg-gray-800")}>
-                <Send className="h-3.5 w-3.5" aria-hidden /> Reply to parent
+        <div className="border-t border-slate-100 bg-white px-3 py-3 dark:border-gray-800 dark:bg-gray-900 sm:px-5">
+          <div className={cx("mx-auto max-w-5xl rounded-2xl border p-2 transition-colors", mode === "note" ? "border-dashed border-slate-300 bg-slate-50 dark:border-gray-600 dark:bg-gray-950/40" : "border-slate-200 focus-within:border-blue-500 dark:border-gray-700")}>
+            <div role="tablist" aria-label="Message type" className="flex gap-1">
+              {c.can.reply && (
+                <button type="button" role="tab" aria-selected={mode === "reply"} onClick={() => setMode("reply")} className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", mode === "reply" ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100 dark:text-gray-300 dark:hover:bg-gray-800")}>
+                  <Send className="h-3.5 w-3.5" aria-hidden /> Reply to parent
+                </button>
+              )}
+              {c.can.note && (
+                <button type="button" role="tab" aria-selected={mode === "note"} onClick={() => setMode("note")} className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", mode === "note" ? "bg-slate-800 text-white dark:bg-gray-200 dark:text-gray-900" : "text-slate-600 hover:bg-slate-100 dark:text-gray-300 dark:hover:bg-gray-800")}>
+                  <StickyNote className="h-3.5 w-3.5" aria-hidden /> Internal note
+                </button>
+              )}
+            </div>
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && void send()}
+              rows={text ? 4 : 2}
+              maxLength={2000}
+              aria-label={mode === "reply" ? "Reply to the parent" : "Internal note"}
+              placeholder={mode === "reply" ? `Write to ${c.parentName.split(" ")[0]} — they get it by e-mail${c.contactPref === "SMS" ? " and SMS" : ""}` : "Only staff see notes"}
+              className="mt-1 block w-full resize-none bg-transparent px-2 py-1.5 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white sm:text-sm"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              {mode === "reply" && c.replyStatuses.length > 0 ? (
+                <div role="radiogroup" aria-label="After sending" className="flex flex-wrap items-center gap-1 text-xs">
+                  <span className="mr-1 text-slate-500 dark:text-gray-400">Then</span>
+                  {([["", "keep working"], ...c.replyStatuses.map((s) => [s, s === "AWAITING_PARENT" ? "wait for parent" : "mark resolved"])] as Array<[CaseStatus | "", string]>).map(([v, label]) => (
+                    <button key={v || "keep"} type="button" role="radio" aria-checked={after === v} onClick={() => setAfter(v)} className={cx("rounded-full px-2.5 py-1 font-medium", after === v ? (v ? STATUS_META[v].chip : "bg-blue-50 text-blue-700 ring-1 ring-blue-300 dark:bg-blue-500/10 dark:text-blue-200") : "text-slate-600 hover:bg-slate-100 dark:text-gray-300 dark:hover:bg-gray-800")}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span className="text-xs text-slate-500 dark:text-gray-400">{mode === "note" ? <><Lock className="mr-1 inline h-3 w-3" aria-hidden />Never sent to the parent</> : ""}</span>
+              )}
+              <button type="button" className={btn.primary} disabled={!!busy || !text.trim()} onClick={() => void send()} title="Send (⌘/Ctrl + Enter)">
+                {busy === "send" ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden /> : mode === "reply" ? <Send className="h-4 w-4" aria-hidden /> : <StickyNote className="h-4 w-4" aria-hidden />}
+                {mode === "note" ? "Add note" : after === "RESOLVED" ? "Send and resolve" : "Send"}
               </button>
-            )}
-            {c.can.note && (
-              <button type="button" role="tab" aria-selected={mode === "note"} onClick={() => setMode("note")} className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", mode === "note" ? "bg-slate-800 text-white dark:bg-gray-200 dark:text-gray-900" : "text-slate-600 hover:bg-slate-100 dark:text-gray-300 dark:hover:bg-gray-800")}>
-                <StickyNote className="h-3.5 w-3.5" aria-hidden /> Internal note
-              </button>
-            )}
-          </div>
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && void send()}
-            rows={3}
-            maxLength={2000}
-            aria-label={mode === "reply" ? "Reply to the parent" : "Internal note"}
-            placeholder={mode === "reply" ? `Write to ${c.parentName.split(" ")[0]} — they get it by e-mail${c.contactPref === "SMS" ? " and SMS" : ""}` : "Only staff see notes"}
-            className={cx(field, "resize-y", mode === "note" && "bg-amber-50/0 dark:bg-gray-900")}
-          />
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            {mode === "reply" && c.replyStatuses.length > 0 ? (
-              <div role="radiogroup" aria-label="After sending" className="flex flex-wrap items-center gap-1 text-xs">
-                <span className="mr-1 text-slate-500 dark:text-gray-400">Then</span>
-                {([["", "keep working"], ...c.replyStatuses.map((s) => [s, s === "AWAITING_PARENT" ? "wait for parent" : "mark resolved"])] as Array<[CaseStatus | "", string]>).map(([v, label]) => (
-                  <button key={v || "keep"} type="button" role="radio" aria-checked={after === v} onClick={() => setAfter(v)} className={cx("rounded-full px-2.5 py-1 font-medium", after === v ? "bg-blue-50 text-blue-700 ring-1 ring-blue-300 dark:bg-blue-500/10 dark:text-blue-200" : "text-slate-600 hover:bg-slate-100 dark:text-gray-300 dark:hover:bg-gray-800")}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <span className="text-xs text-slate-500 dark:text-gray-400">{mode === "note" ? <><Lock className="mr-1 inline h-3 w-3" aria-hidden />Never sent to the parent</> : ""}</span>
-            )}
-            <button type="button" className={btn.primary} disabled={!!busy || !text.trim()} onClick={() => void send()}>
-              {busy === "send" ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden /> : mode === "reply" ? <Send className="h-4 w-4" aria-hidden /> : <StickyNote className="h-4 w-4" aria-hidden />}
-              {mode === "note" ? "Add note" : after === "RESOLVED" ? "Send and resolve" : "Send"}
-            </button>
+            </div>
           </div>
         </div>
       )}
     </div>
+  );
+};
+
+/** Where the case is on its way: New → Under review → In progress → Waiting → Resolved. */
+const TRACK: CaseStatus[] = ["RECEIVED", "UNDER_REVIEW", "IN_PROGRESS", "AWAITING_PARENT", "RESOLVED"];
+const StatusTrack: React.FC<{ status: CaseStatus }> = ({ status }) => {
+  if (status === "REJECTED") return null;
+  const at = status === "CLOSED" ? TRACK.length - 1 : TRACK.indexOf(status);
+  return (
+    <ol aria-label="Case progress" className="mt-4 grid grid-cols-5 gap-1.5">
+      {TRACK.map((s, i) => {
+        const m = STATUS_META[s];
+        const done = i < at;
+        const now = i === at;
+        return (
+          <li key={s} aria-current={now ? "step" : undefined} className="min-w-0">
+            <span className={cx("block h-1.5 rounded-full", done || now ? m.dot : "bg-slate-200 dark:bg-gray-700", done && "opacity-60")} />
+            <span className={cx("mt-1.5 truncate text-[11px]", now ? "block font-semibold text-slate-900 dark:text-white" : "hidden text-slate-500 dark:text-gray-400 sm:block")}>{STAFF_STATUS[s]}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 };
 
@@ -287,42 +354,76 @@ const Actions: React.FC<{ c: CaseDetailView; scope: "SCHOOL" | "PLATFORM"; busy:
   setPanel,
   run,
 }) => {
-  const toggle = (p: Panel) => setPanel(panel === p ? null : p);
+  const [menu, setMenu] = useState(false);
+  const toggle = (p: Panel) => (setMenu(false), setPanel(panel === p ? null : p));
   const statusBtns = c.can.status ? c.nextStatuses.filter((s) => s !== "REJECTED") : [];
-  const has = statusBtns.length || c.can.assign || c.can.triage || c.can.escalate || c.can.reject || (scope === "PLATFORM" && c.can.returnToSchool);
-  if (!has) return null;
+  const more: Array<{ key: Exclude<Panel, null>; label: string; icon: React.ElementType; danger?: boolean }> = [
+    ...(c.can.triage ? [{ key: "triage" as const, label: "Priority & topic", icon: SlidersHorizontal }] : []),
+    ...(c.can.escalate ? [{ key: "escalate" as const, label: "Escalate to Amashuri", icon: ArrowUpRight }] : []),
+    ...(scope === "PLATFORM" && c.can.returnToSchool ? [{ key: "return" as const, label: "Return to school", icon: Undo2 }] : []),
+    ...(c.can.reject ? [{ key: "reject" as const, label: "Reject", icon: Ban, danger: true }] : []),
+  ];
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as HTMLElement).closest("[data-desk-menu]")) setMenu(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => (document.removeEventListener("mousedown", close), document.removeEventListener("keydown", close));
+  }, [menu]);
+  if (!statusBtns.length && !c.can.assign && !more.length) return null;
+  const tool = "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:text-gray-200 dark:hover:bg-gray-800";
   return (
-    <div className="mt-3 flex flex-wrap gap-1.5">
-      {statusBtns.map((s) => (
-        <button key={s} type="button" disabled={!!busy} className={btn.ghost} onClick={() => void run(`status-${s}`, { action: "status", status: s }, `Moved to ${STAFF_STATUS[s].toLowerCase()}`)}>
-          {s === "CLOSED" ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> : s === "IN_PROGRESS" && c.status === "RESOLVED" ? <Undo2 className="h-3.5 w-3.5" aria-hidden /> : <Check className="h-3.5 w-3.5" aria-hidden />}
-          {s === "IN_PROGRESS" && c.status === "RESOLVED" ? "Reopen" : STAFF_STATUS[s]}
-        </button>
-      ))}
-      {c.can.assign && (
-        <button type="button" aria-expanded={panel === "assign"} className={btn.ghost} onClick={() => toggle("assign")}>
-          <UserPlus className="h-3.5 w-3.5" aria-hidden /> {c.assignee ? "Reassign" : "Assign"}
-        </button>
-      )}
-      {c.can.triage && (
-        <button type="button" aria-expanded={panel === "triage"} className={btn.ghost} onClick={() => toggle("triage")}>
-          Priority & topic
-        </button>
-      )}
-      {c.can.escalate && (
-        <button type="button" aria-expanded={panel === "escalate"} className={btn.ghost} onClick={() => toggle("escalate")}>
-          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden /> Escalate
-        </button>
-      )}
-      {scope === "PLATFORM" && c.can.returnToSchool && (
-        <button type="button" aria-expanded={panel === "return"} className={btn.ghost} onClick={() => toggle("return")}>
-          <Undo2 className="h-3.5 w-3.5" aria-hidden /> Return to school
-        </button>
-      )}
-      {c.can.reject && (
-        <button type="button" aria-expanded={panel === "reject"} className={cx(btn.ghost, "text-red-700 dark:text-red-300")} onClick={() => toggle("reject")}>
-          <Ban className="h-3.5 w-3.5" aria-hidden /> Reject
-        </button>
+    <div className="flex min-w-0 items-center gap-0.5">
+      <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+        {statusBtns.map((s) => {
+          const reopen = s === "IN_PROGRESS" && c.status === "RESOLVED";
+          const Icon = reopen ? Undo2 : s === "CLOSED" ? CheckCircle2 : STATUS_META[s].icon;
+          return (
+            <button
+              key={s}
+              type="button"
+              disabled={!!busy}
+              className={tool}
+              aria-label={reopen ? "Reopen" : STAFF_STATUS[s]}
+              title={`Move to ${STAFF_STATUS[s].toLowerCase()}`}
+              onClick={() => void run(`status-${s}`, { action: "status", status: s }, `Moved to ${STAFF_STATUS[s].toLowerCase()}`)}
+            >
+              {busy === `status-${s}` ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-blue-600" aria-hidden /> : <Icon className="h-4 w-4 text-slate-500 dark:text-gray-400" aria-hidden />}
+              {/* Icons alone on phones; the names come back from sm up. */}
+              <span className="hidden sm:inline">{reopen ? "Reopen" : STAFF_STATUS[s]}</span>
+            </button>
+          );
+        })}
+        {c.can.assign && (
+          <button type="button" aria-expanded={panel === "assign"} aria-label={c.assignee ? "Reassign" : "Assign"} title={c.assignee ? "Reassign" : "Assign"} className={cx(tool, panel === "assign" && "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-200")} onClick={() => toggle("assign")}>
+            <UserPlus className="h-4 w-4 text-slate-500 dark:text-gray-400" aria-hidden /> <span className="hidden sm:inline">{c.assignee ? "Reassign" : "Assign"}</span>
+          </button>
+        )}
+      </div>
+      {more.length > 0 && (
+        <div className="relative shrink-0" data-desk-menu>
+          <button type="button" aria-haspopup="menu" aria-expanded={menu} aria-label="More actions" title="More actions" className={cx(btn.icon, "h-9 w-9")} onClick={() => setMenu((v) => !v)}>
+            <MoreHorizontal className="h-4 w-4" aria-hidden />
+          </button>
+          {menu && (
+            <ul role="menu" className="absolute left-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1 dark:border-gray-700 dark:bg-gray-900">
+              {more.map((m) => (
+                <li key={m.key} role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => toggle(m.key)}
+                    className={cx("flex w-full items-center gap-2.5 rounded-full px-3 py-2 text-left text-sm", m.danger ? "text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10" : "text-slate-700 hover:bg-slate-100 dark:text-gray-200 dark:hover:bg-gray-800")}
+                  >
+                    <m.icon className="h-4 w-4" aria-hidden /> {m.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </div>
   );
@@ -341,7 +442,7 @@ const PanelBody: React.FC<{
   const [priority, setPriority] = useState<Priority>(c.priority);
   const [category, setCategory] = useState(c.category);
   const wrap = (children: React.ReactNode) => (
-    <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-gray-700 dark:bg-gray-900/50">
+    <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-gray-700 dark:bg-gray-950/40">
       <div className="mb-2 flex items-center justify-between">
         <p className="text-sm font-semibold">{{ assign: "Who handles it?", escalate: "Escalate to Amashuri", reject: "Reject this case", return: "Return to the school", triage: "Priority and topic" }[panel]}</p>
         <button type="button" className={btn.icon} aria-label="Close" onClick={close}>

@@ -355,6 +355,8 @@ async function rowsView(a: DeskAccess, list: CaseRow[]) {
     safety: isSafetyCase(c),
     route: c.route,
     subject: c.subject,
+    // One line of the message for the inbox list, like an e-mail preview.
+    snippet: c.anonymised_at ? "" : String(c.description ?? "").replace(/\s+/g, " ").trim().slice(0, 160),
     parentName: c.anonymised_at ? "—" : c.parent_name,
     contactPref: c.contact_pref,
     students: (kids.get(c.case_id) ?? []).map((k) => (c.anonymised_at ? "—" : k.student_name)),
