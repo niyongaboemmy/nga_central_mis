@@ -34,6 +34,7 @@ import {
   invalidateUserBreakdownCache,
 } from "../utils/userRoleCounts";
 import UserProfileModal from "./UserProfileModal";
+import { useRecordParam } from "../hooks/useRecordParam";
 import ExcelUploadModal from "./ExcelUploadModal";
 import { CreateUserModal } from "./CreateUserModal";
 import UserItemCard from "./UserItemCard";
@@ -468,6 +469,28 @@ const UsersManagement: React.FC<UsersManagementProps> = ({
     observer.observe(el);
     return () => observer.disconnect();
   }, [hasMore, loading, loadingMore, fetchPage]);
+
+  // /users?user=ID (universal search, shared links): open that person's profile.
+  const [linkedUserId, clearLinkedUser] = useRecordParam("user");
+  useEffect(() => {
+    if (!linkedUserId) return;
+    let alive = true;
+    getUser(linkedUserId)
+      .then((u) => {
+        if (!alive || !u) return;
+        setSelectedUser(u);
+        setUserModalOpen(true);
+      })
+      .catch(() => {
+        if (!alive) return;
+        showToast("That user could not be opened.", "error");
+        clearLinkedUser();
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedUserId]);
 
   const viewUserProfile = (userData: UserWithProfile) => {
     setSelectedUser(userData);
@@ -935,7 +958,10 @@ const UsersManagement: React.FC<UsersManagementProps> = ({
       {/* Modals */}
       <UserProfileModal
         isOpen={userModalOpen}
-        onClose={() => setUserModalOpen(false)}
+        onClose={() => {
+          setUserModalOpen(false);
+          if (linkedUserId) clearLinkedUser();
+        }}
         user={selectedUser}
         onViewUser={handleSwitchUser}
         isSwitchingUser={isSwitchingUser}

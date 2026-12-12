@@ -42,7 +42,8 @@ interface Register {
 const ElearningAdminPage: React.FC = () => {
   const { selectedYearId, selectedTermId } = useAcademicPeriod();
   const [data, setData] = useState<Register | null | undefined>(undefined);
-  const [query, setQuery] = useState("");
+  // ?q= (universal search): start filtered to that subject.
+  const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [status, setStatus] = useState<"all" | "live" | "draft" | "none">("all");
   const [open, setOpen] = useState<RegisterRow | null>(null);
 

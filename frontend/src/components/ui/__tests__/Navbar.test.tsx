@@ -23,6 +23,8 @@ vi.mock("../../../contexts/UserContext", () => ({
 }));
 
 vi.mock("../../../contexts/AcademicPeriodContext", () => ({
+  // universal search reads the selected year without requiring the provider
+  useOptionalAcademicPeriod: () => ({ selectedYearId: 2 }),
   useAcademicPeriod: () => ({
     years: [
       { academic_year_id: 1, name: "2024-2025", is_current: 0 },
@@ -128,15 +130,15 @@ describe("Navbar", () => {
     }
   });
 
-  it("renders a search icon that opens a search dropdown", async () => {
+  it("renders a search icon that opens universal search (one dialog for both bars)", async () => {
     const user = userEvent.setup();
     renderNavbar();
     const searchButtons = screen.getAllByRole("button", { name: /^search$/i });
     expect(searchButtons.length).toBeGreaterThan(0);
+    expect(searchButtons[0]).toHaveAttribute("aria-keyshortcuts", "Meta+K Control+K");
     await user.click(searchButtons[0]);
-    expect(
-      screen.getAllByPlaceholderText(/search pages/i).length,
-    ).toBeGreaterThan(0);
+    expect(await screen.findByRole("dialog", { name: "Search" })).toBeInTheDocument();
+    expect(screen.getAllByPlaceholderText(/search pages, people/i)).toHaveLength(1);
   });
 
   it("renders the global academic year/term selector", () => {

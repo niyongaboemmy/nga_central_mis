@@ -1,18 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, ChevronsLeft, ChevronsRight, Clock3, Search, Star, X } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useUser } from "../../contexts/UserContext";
 import { useTenantBranding } from "../../hooks/useTenantBranding";
-import { requestAppsDialog } from "../apps/openAppsDialog";
-import { useAccess } from "../../hooks/useAccess";
-import { useParentDeskNew } from "../parentDesk/staff/useParentDeskNew";
-import { useMentorshipRole } from "../../hooks/useMentorshipRole";
-import { useOptionalAcademicPeriod } from "../../contexts/AcademicPeriodContext";
-import { useSupervisingCount } from "../sideProjects/useSupervising";
 import { useMotion } from "../../design/motion";
 import UserAvatar from "./UserAvatar";
-import { buildAccountLinks, buildNavAreas, matchPath, NavArea, NavGroup, NavLink, placeLinks, PlacedLink } from "./nav/navModel";
+import { matchPath, NavArea, NavGroup, placeLinks, PlacedLink } from "./nav/navModel";
+import { useVisibleNav } from "./nav/useVisibleNav";
 
 interface SidebarProps {
   /** Rail only: the panel opens over the page when an area is clicked. */
@@ -67,50 +62,9 @@ const Sidebar: React.FC<SidebarProps> = ({ isCollapsed = false, onToggle, onMenu
   const navigate = useNavigate();
   const { user } = useUser();
   const brand = useTenantBranding();
-  const access = useAccess();
   const m = useMotion();
-  const selectedYearId = useOptionalAcademicPeriod()?.selectedYearId;
-  const mentorship = useMentorshipRole(user?.user?.user_id, selectedYearId);
-  const userType = String(user?.profile?.user_type ?? "").toUpperCase();
-  const supervising = useSupervisingCount(userType !== "STUDENT" && userType !== "PARENT" && !!user);
-  const parentDeskNew = useParentDeskNew(!!user && access.can(["PARENT_DESK_VIEW", "PARENT_DESK_SAFETY", "PARENT_DESK_RESPOND"]));
-
-  const hasPermission = useCallback(
-    (perm?: string | string[]) => {
-      if (!perm) return true;
-      const required = Array.isArray(perm) ? perm : [perm];
-      return !!user?.roles?.some((role) => role.permissions?.some((p) => required.includes(p.name)));
-    },
-    [user],
-  );
-
-  const ctx = {
-    isMentor: !!mentorship?.is_mentor,
-    menteeCheckins: mentorship?.new_checkins ?? 0,
-    hasMentor: !!mentorship?.has_mentor,
-    supervising: supervising || 0,
-    parentDeskNew,
-    hasPermission,
-    openApps: () => {
-      if (!requestAppsDialog()) navigate("/apps");
-    },
-  };
-
-  /** Both gates: the v1 permission and, where set, an access-control v2 capability. */
-  const isVisible = (l: NavLink): boolean =>
-    l.when !== false &&
-    (!l.userTypes || l.userTypes.includes(userType)) &&
-    hasPermission(l.requiredPermission) &&
-    (!l.requiredCapability || access.can(l.requiredCapability) || (!!l.orPermission?.length && hasPermission(l.orPermission)));
-
-  const areas: NavArea[] = buildNavAreas(ctx)
-    .map((a) => {
-      if (a.link) return isVisible(a.link) ? a : null;
-      const groups = (a.groups ?? []).map((g) => ({ ...g, items: g.items.filter(isVisible) })).filter((g) => g.items.length > 0);
-      return groups.length ? { ...a, groups } : null;
-    })
-    .filter((a): a is NavArea => !!a);
-  const accountLinks = buildAccountLinks(ctx).filter(isVisible);
+  // The same gate universal search uses (nav/useVisibleNav.ts).
+  const { areas, accountLinks, userType } = useVisibleNav();
   const placed = placeLinks(areas);
   const current = matchPath(placed, location.pathname);
   const panelAreas = areas.filter((a) => a.groups);

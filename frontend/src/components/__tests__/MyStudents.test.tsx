@@ -1,6 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import MyStudents from "../MyStudents";
+import { MemoryRouter } from "react-router-dom";
+import MyStudentsPage from "../MyStudents";
+
+// The page lives under the app's router (it reads ?q= / ?class_group_id=).
+const MyStudents = ({ at = "/my-students" }: { at?: string }) => (
+  <MemoryRouter initialEntries={[at]}>
+    <MyStudentsPage />
+  </MemoryRouter>
+);
 
 const getAllMock = vi.fn();
 
@@ -92,5 +100,16 @@ describe("MyStudents default class group", () => {
   it("passes the selected academic year through to the request", async () => {
     render(<MyStudents />);
     await waitFor(() => expect(lastCall().academicYearId).toBe(4));
+  });
+
+  it("opens on the class named in the link (universal search), over the profile default", async () => {
+    scopeMock = { defaultClassGroupId: 26, isScoped: true };
+    render(<MyStudents at="/my-students?class_group_id=9" />);
+    await waitFor(() => expect(lastCall().classGroupId).toBe(9));
+  });
+
+  it("starts with the student's name in the search box when the link carries one", async () => {
+    render(<MyStudents at={`/my-students?q=${encodeURIComponent("Uwase Marie")}`} />);
+    expect(await screen.findByDisplayValue("Uwase Marie")).toBeInTheDocument();
   });
 });

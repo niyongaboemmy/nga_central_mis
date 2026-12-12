@@ -15,6 +15,7 @@ import { useScopedGrades } from "../hooks/useScopedGrades";
 import { useAcademicPeriod } from "../contexts/AcademicPeriodContext";
 import { useToast } from "../contexts/ToastContext";
 import UserProfileViewer from "./UserProfileViewer";
+import { useRecordParam } from "../hooks/useRecordParam";
 import UserAvatar from "./ui/UserAvatar";
 import SelectField from "./ui/SelectField";
 
@@ -182,6 +183,21 @@ const ClassTeacherUsersPage: React.FC = () => {
   const [activeRole, setActiveRole] = useState<string>("");
   const [gradeFilter, setGradeFilter] = useState<number | "all">("all");
   const [selectedUser, setSelectedUser] = useState<ScopedUser | null>(null);
+
+  // /class-users?user=ID (universal search): open that person's profile. The
+  // viewer loads the detail itself (and refuses anyone outside the class).
+  const [linkedUserId, clearLinkedUser] = useRecordParam("user");
+  useEffect(() => {
+    if (!linkedUserId) return;
+    setSelectedUser(
+      (prev) =>
+        users.find((u) => u.user_id === linkedUserId) ??
+        (prev?.user_id === linkedUserId
+          ? prev
+          : ({ user_id: linkedUserId, username: "", email: "", status: "ACTIVE", roles: [], grades: [], class_groups: [] } as ScopedUser)),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedUserId]);
 
   const canView = user?.permissions?.includes(
     "VIEW_USERS_BY_CLASS_TEACHER_GRADE",
@@ -455,7 +471,10 @@ const ClassTeacherUsersPage: React.FC = () => {
       {/* Read-only profile */}
       <UserProfileViewer
         isOpen={selectedUser !== null}
-        onClose={() => setSelectedUser(null)}
+        onClose={() => {
+          setSelectedUser(null);
+          if (linkedUserId) clearLinkedUser();
+        }}
         summary={selectedUser}
         academicYearId={academicYearId}
       />
