@@ -15,8 +15,8 @@ import { useViewportFit } from "../../elearning/ui/useViewportFit";
 import { publicDesk, type CaseFilter, type CaseRowView, type DeskApi } from "../../../api/parentDesk";
 import CaseDetail from "./CaseDetail";
 import SelectField from "../../ui/SelectField";
-import { Avatar, OverdueChip, PriorityChip, SkeletonRows, StatusChip, cx, dueText, shortWhen } from "./deskUi";
-import { SOUND_KEY, announceDeskChange, playChime, soundOn, useDeskLive } from "./useDeskLive";
+import { Avatar, OverdueChip, PriorityChip, SkeletonRows, StatusChip, Tip, cx, dueText, shortWhen } from "./deskUi";
+import { SOUND_KEY, announceDeskChange, playChime, soundOn, soundUndecided, useDeskLive } from "./useDeskLive";
 
 const SORTS: Array<{ key: string; label: string }> = [
   { key: "", label: "Priority" },
@@ -95,6 +95,7 @@ const DeskWorkspace: React.FC<{
   const [fresh, setFresh] = useState<Set<number>>(new Set());
   const [newCount, setNewCount] = useState(0);
   const [sound, setSound] = useState(soundOn);
+  const [askSound, setAskSound] = useState(soundUndecided);
   const known = useRef<Set<number> | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [liveTick, setLiveTick] = useState(0);
@@ -192,9 +193,10 @@ const DeskWorkspace: React.FC<{
     next.delete("case");
     setParams(next, { replace: true });
   };
-  const toggleSound = () => {
-    const on = !sound;
+  const toggleSound = (want?: boolean) => {
+    const on = want ?? !sound;
     setSound(on);
+    setAskSound(false);
     try {
       localStorage.setItem(SOUND_KEY, on ? "on" : "off");
     } catch {
@@ -310,35 +312,38 @@ const DeskWorkspace: React.FC<{
                   <input
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
-                    placeholder="Search reference, parent, child or title"
-                    aria-label="Search cases"
+                    placeholder="Search cases"
+                    aria-label="Search cases by reference, parent, child or title"
+                    title="Search by reference, parent, child or title"
                     className="h-10 w-full rounded-full border border-transparent bg-slate-100 pl-10 pr-9 text-base text-slate-900 placeholder:text-slate-500 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-400 dark:focus:bg-gray-900 sm:text-sm"
                   />
                   {q && (
-                    <button type="button" onClick={() => setQ("")} aria-label="Clear the search" className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-slate-200 dark:hover:bg-gray-700">
+                    <button type="button" onClick={() => setQ("")} aria-label="Clear the search" title="Clear the search" className="absolute right-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-slate-200 dark:hover:bg-gray-700">
                       <X className="h-3.5 w-3.5" aria-hidden />
                     </button>
                   )}
                 </label>
+                <Tip label="Refresh the list" align="end">
                 <button
                   type="button"
                   onClick={() => void load(true)}
-                  aria-label="Refresh"
-                  title="Refresh"
+                  aria-label="Refresh the list"
                   className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-400 dark:hover:bg-gray-800"
                 >
                   <RefreshCw className={cx("h-4 w-4", refreshing && "animate-spin")} aria-hidden />
                 </button>
+                </Tip>
+                <Tip label={sound ? "Sound on for new cases" : "Sound off for new cases"} align="end">
                 <button
                   type="button"
-                  onClick={toggleSound}
+                  onClick={() => toggleSound()}
                   aria-pressed={sound}
                   aria-label={sound ? "Sound on for new cases. Turn it off" : "Sound off. Play a sound for new cases"}
-                  title={sound ? "Sound on for new cases" : "Sound off for new cases"}
                   className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-400 dark:hover:bg-gray-800"
                 >
                   {sound ? <Bell className="h-4 w-4" aria-hidden /> : <BellOff className="h-4 w-4" aria-hidden />}
                 </button>
+                </Tip>
               </div>
               {/* Folders as chips below 2xl */}
               <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 2xl:hidden" role="tablist" aria-label="Folders">
@@ -407,6 +412,18 @@ const DeskWorkspace: React.FC<{
                 <Freshness mode={mode} at={updatedAt} />
               </p>
             </div>
+            {askSound && (
+              <div className="flex items-center gap-2 border-b border-slate-100 bg-blue-50/60 px-4 py-2 text-xs text-blue-950 dark:border-gray-800 dark:bg-blue-500/10 dark:text-blue-100">
+                <Bell className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1">Play a short sound when a new case arrives?</span>
+                <button type="button" onClick={() => toggleSound(true)} className="rounded-full bg-blue-600 px-3 py-1 font-semibold text-white hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                  Turn on
+                </button>
+                <button type="button" onClick={() => toggleSound(false)} className="rounded-full px-2 py-1 font-semibold text-blue-800 hover:bg-blue-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-200 dark:hover:bg-blue-500/20">
+                  No thanks
+                </button>
+              </div>
+            )}
             {listTop}
             {restricted > 0 && (
               <p className="flex items-center gap-1.5 border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-600 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-300">
