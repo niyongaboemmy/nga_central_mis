@@ -1562,7 +1562,7 @@ export async function hasSharedAccessToNote(
 // Used by listSharedWithMe — resolves which published notes this student can read (see
 // noteReachesStudent). Deduped by note, since a note can qualify several ways at once, with
 // teacher names attached.
-async function resolveVisibleSharedNotes(studentId: number) {
+export async function resolveVisibleSharedNotes(studentId: number) {
   const audience = await loadStudentNoteAudience(studentId);
 
   // Every published note, with the shares (if any) that widen its audience. A left join, not

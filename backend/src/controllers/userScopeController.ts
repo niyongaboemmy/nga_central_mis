@@ -151,7 +151,7 @@ const countBy = <T extends { id: number | string; name: string }>(items: T[]) =>
  * enrolments were attributed to their old class group and Year 2 subjects
  * appeared on a Year 1 class teacher's page.
  */
-const effectiveStudentPlacements = async (params: {
+export const effectiveStudentPlacements = async (params: {
   yearId: number | null;
   gradeIds: number[];
   unrestricted: boolean;

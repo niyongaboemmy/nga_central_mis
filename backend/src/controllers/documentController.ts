@@ -65,14 +65,14 @@ const mammoth = require("mammoth");
 // consistently everywhere instead of only in the list endpoints.
 // ======================
 
-interface UserFilterAssociations {
+export interface UserFilterAssociations {
   assignedSubjectIds: number[];
   enrolledSubjectIds: number[];
   programIds: number[];
   gradeIds: number[];
 }
 
-async function getUserFilterAssociations(
+export async function getUserFilterAssociations(
   userId: number,
 ): Promise<UserFilterAssociations> {
   const assignedSubjects = await db
@@ -137,7 +137,7 @@ async function getUserFilterAssociations(
   };
 }
 
-function permissionMatchesFilter(
+export function permissionMatchesFilter(
   filterType: string | null | undefined,
   filterIds: unknown,
   associations: UserFilterAssociations,

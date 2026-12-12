@@ -38,11 +38,12 @@ import type {
   ShareFilter,
 } from "./types";
 import { useConfirm } from "../../contexts/ConfirmContext";
+import { useRecordParam } from "../../hooks/useRecordParam";
 
 const Documents: React.FC = () => {
   const { showToast } = useToast();
   const askConfirm = useConfirm();
-  const { selectedYearId } = useAcademicPeriod();
+  const { selectedYearId, loading: periodLoading } = useAcademicPeriod();
   const { notifications: appNotifications } = useNotifications();
   const unreadSharedCount = appNotifications.filter(
     (n) =>
@@ -1036,6 +1037,78 @@ const Documents: React.FC = () => {
     setContextMenu(null);
   };
 
+  // ── links from universal search: /documents?folder=ID and /documents?doc=ID ──
+  const [linkedFolderId, clearLinkedFolder] = useRecordParam("folder");
+  const [linkedDocId, clearLinkedDoc] = useRecordParam("doc");
+
+  /** Open one of my folders with its full breadcrumb trail (My Documents › … › folder). */
+  const openFolderPath = useCallback(
+    async (folderId: number): Promise<boolean> => {
+      const chain: BreadcrumbItem[] = [];
+      let id: number | null = folderId;
+      for (let depth = 0; id && depth < 20; depth++) {
+        const res: any = await folderApi.getById(id);
+        const f = (res.data?.data ?? null) as (Folder & { is_shared?: boolean }) | null;
+        if (!f || f.is_shared) return false; // someone else's folder: it lives under Shared with Me
+        chain.unshift({ id: f.folder_id, name: f.name });
+        id = f.parent_folder_id;
+      }
+      setBreadcrumbs([{ id: null, name: "My Documents" }, ...chain]);
+      setCurrentFolderId(folderId);
+      setCurrentSharedFolder(null);
+      return true;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  useEffect(() => {
+    // After the year has settled: the year-change reset above would undo it otherwise.
+    if (!linkedFolderId || periodLoading) return;
+    if (activeTab !== "my-documents") {
+      setActiveTab("my-documents");
+      return;
+    }
+    let alive = true;
+    openFolderPath(linkedFolderId)
+      .then((ok) => {
+        if (!alive) return;
+        if (!ok) showToast("That folder is shared with you: open it from Shared with Me.", "info");
+        clearLinkedFolder();
+      })
+      .catch(() => {
+        if (!alive) return;
+        showToast("That folder could not be opened.", "error");
+        clearLinkedFolder();
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedFolderId, periodLoading, activeTab]);
+
+  useEffect(() => {
+    if (!linkedDocId) return;
+    let alive = true;
+    documentApi
+      .getById(linkedDocId)
+      .then((res: any) => {
+        const doc = res.data?.data as Document | undefined;
+        if (!alive || !doc) return;
+        setPreviewDocument(doc);
+        setIsPreviewModalOpen(true);
+      })
+      .catch(() => {
+        if (!alive) return;
+        showToast("That document could not be opened.", "error");
+        clearLinkedDoc();
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedDocId]);
+
   // Open preview modal
   const handleOpenPreviewModal = (document: Document) => {
     setPreviewDocument(document);
@@ -1724,6 +1797,7 @@ const Documents: React.FC = () => {
         onClose={() => {
           setIsPreviewModalOpen(false);
           setPreviewDocument(null);
+          if (linkedDocId) clearLinkedDoc();
         }}
       />
 

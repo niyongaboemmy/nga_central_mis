@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { useToast } from "../contexts/ToastContext";
 import { useMetadata } from "../contexts/MetadataContext";
+import { useTextParam } from "../hooks/useRecordParam";
 import {
   Clock,
   GraduationCap,
@@ -53,10 +54,28 @@ import TeacherAssignmentsTab from "./academics/TeacherAssignmentsTab";
 import ProgramLeadsTab from "./academics/ProgramLeadsTab";
 import ClassTeachersTab from "./academics/ClassTeachersTab";
 
+const ACADEMICS_TABS = [
+  "academic-years",
+  "academic-terms",
+  "programs",
+  "grades",
+  "course-categories",
+  "subjects",
+  "class-groups",
+  "teacher-assignments",
+  "program-leads",
+  "class-teachers",
+];
+
 const Academics: React.FC = () => {
   const { showToast } = useToast();
   const { refreshYears, invalidateTerms } = useMetadata();
-  const [activeTab, setActiveTab] = useState("academic-years");
+  // ?tab= (universal search): open on that tab when it is one of ours.
+  const linkedTab = useTextParam("tab");
+  const [activeTab, setActiveTab] = useState(() => (ACADEMICS_TABS.includes(linkedTab) ? linkedTab : "academic-years"));
+  useEffect(() => {
+    if (ACADEMICS_TABS.includes(linkedTab)) setActiveTab(linkedTab);
+  }, [linkedTab]);
 
   // State for data
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);

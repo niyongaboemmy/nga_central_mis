@@ -45,6 +45,7 @@ import staffCoverRoutes from "./routes/staffCover";
 import earlyWarningRoutes from "./routes/earlyWarning";
 import competencyRoutes from "./routes/competency";
 import safeguardingRoutes from "./routes/safeguarding";
+import searchRoutes from "./routes/search";
 import sideProjectsRoutes from "./routes/sideProjects";
 import sideProjectsGitRoutes from "./routes/sideProjectsGit";
 import { githubIntegrationRouter } from "./routes/githubIntegration";
@@ -265,6 +266,8 @@ app.use("/cover", staffCoverRoutes);
 app.use("/early-warning", earlyWarningRoutes);
 app.use("/competency", competencyRoutes);
 app.use("/safeguarding", safeguardingRoutes);
+// Universal search behind the top bar (services/search): every kind gated like its page.
+app.use("/search", searchRoutes);
 app.use("/side-projects/git", sideProjectsGitRoutes);
 app.use("/side-projects", sideProjectsRoutes);
 

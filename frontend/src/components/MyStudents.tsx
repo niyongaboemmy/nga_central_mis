@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useTextParam } from "../hooks/useRecordParam";
 import UserAvatar from "./ui/UserAvatar";
 import { motion, AnimatePresence } from "framer-motion";
 import { myStudentsApi, MyStudent, MyStudentsResponse } from "../api/academics";
@@ -27,7 +28,10 @@ const MyStudents: React.FC = () => {
   const scope = useScopedGrades();
   const [data, setData] = useState<MyStudentsResponse>(EMPTY);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+  // ?q= / ?class_group_id= (universal search): start filtered to that student or class.
+  const linkedQuery = useTextParam("q");
+  const linkedClass = Number(useTextParam("class_group_id")) || null;
+  const [searchQuery, setSearchQuery] = useState(linkedQuery);
   const [subjectFilter, setSubjectFilter] = useState<string>("all");
   const [classGroupFilter, setClassGroupFilter] = useState<string>("all");
   // The profile default is applied once per academic year, so choosing "All
@@ -71,14 +75,23 @@ const MyStudents: React.FC = () => {
 
     appliedDefaultForYear.current = selectedYearId;
 
-    const preferred = scope.defaultClassGroupId;
+    const preferred = linkedClass ?? scope.defaultClassGroupId;
     if (
       preferred &&
       data.filters.class_groups.some((c) => c.class_group_id === preferred)
     ) {
       setClassGroupFilter(String(preferred));
     }
-  }, [selectedYearId, data.filters.class_groups, scope.defaultClassGroupId]);
+  }, [selectedYearId, data.filters.class_groups, scope.defaultClassGroupId, linkedClass]);
+
+  useEffect(() => {
+    if (linkedQuery) setSearchQuery(linkedQuery);
+  }, [linkedQuery]);
+  useEffect(() => {
+    if (!linkedClass) return;
+    appliedDefaultForYear.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedClass]);
 
   // Switching year re-opens the question of which group to land on.
   useEffect(() => {

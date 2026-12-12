@@ -6,6 +6,7 @@ import { useUser } from "../../contexts/UserContext";
 import SystemsMenu from "./SystemsMenu";
 import AcademicPeriodSelector from "./AcademicPeriodSelector";
 import NavSearch from "./NavSearch";
+import UniversalSearchHost from "../search/UniversalSearchHost";
 import NotificationBell from "./NotificationBell";
 import MenteesQuickAccess from "./MenteesQuickAccess";
 import NavAppActions from "../apps/NavAppActions";
@@ -263,6 +264,9 @@ const Navbar: React.FC<NavbarProps> = ({
                 )
               )}
             </div>
+
+            {/* One universal search for both bars (⌘K / Ctrl+K): the buttons above only open it. */}
+            {user && <UniversalSearchHost />}
 
             {/* Mobile Menu Button */}
             <div className="flex md:hidden items-center space-x-2">

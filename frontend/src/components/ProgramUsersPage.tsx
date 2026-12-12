@@ -16,6 +16,7 @@ import {
 } from "../api/users";
 import { useToast } from "../contexts/ToastContext";
 import UserProfileModal from "./UserProfileModal";
+import { useRecordParam } from "../hooks/useRecordParam";
 
 // Animated floating particles
 const FloatingParticles = () => (
@@ -212,6 +213,13 @@ const ProgramUsersPage: React.FC = () => {
     }
   };
 
+  // /program-users?user=ID (universal search): open that person's profile.
+  const [linkedUserId, clearLinkedUser] = useRecordParam("user");
+  useEffect(() => {
+    if (linkedUserId) void handleUserClick(linkedUserId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedUserId]);
+
   if (!canView) {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-black overflow-hidden relative">
@@ -404,6 +412,7 @@ const ProgramUsersPage: React.FC = () => {
         onClose={() => {
           setUserProfileModalOpen(false);
           setSelectedUser(null);
+          if (linkedUserId) clearLinkedUser();
         }}
         user={selectedUser}
       />
