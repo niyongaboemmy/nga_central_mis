@@ -63,6 +63,12 @@ describe("Parent Help Desk form", () => {
       ],
     });
     renderAt();
+    // The visit notice sits in the page, not over the Continue button.
+    // (two copies in the DOM: the desktop rail and the phone header; CSS shows one)
+    const notes = await screen.findAllByRole("note");
+    expect(notes[0]).toHaveTextContent(/We record visits/);
+    fireEvent.click(within(notes[0]).getByRole("button", { name: "OK" }));
+    expect(document.cookie).toMatch(/nga_notice_seen=/);
 
     // 1. schools
     fireEvent.click(await screen.findByRole("checkbox", { name: /Green Hills School/ }));
@@ -80,7 +86,7 @@ describe("Parent Help Desk form", () => {
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Country set to Kenya/), "info");
     fireEvent.change(screen.getByLabelText(/E-mail/), { target: { value: "marie@gmial.com" } });
     fireEvent.click(await screen.findByRole("button", { name: "marie@gmail.com" }));
-    expect(screen.getByRole("radio", { name: /SMS/ })).toBeDisabled();
+    expect(screen.queryByRole("radio", { name: /SMS/ })).not.toBeInTheDocument(); // shown only once SMS works
     cont();
 
     // 3. children: none yet; each one is added in a sheet, and a new one lands on the school that has none yet

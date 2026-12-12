@@ -340,7 +340,7 @@ const ParentDeskForm: React.FC = () => {
   const rail = (
     <nav aria-label={t.stepsNav} className="flex h-full flex-col">
       <h2 className="text-2xl font-semibold leading-tight">{t.railTitle}</h2>
-      <p className="mt-2 text-sm text-blue-100">{t.railBlurb}</p>
+      <p className="mt-2 text-sm text-slate-500 dark:text-gray-400">{t.railBlurb}</p>
       <ol className="mt-8 space-y-1">
         {STEPS.map((s, i) => {
           const isNow = s.key === step;
@@ -354,16 +354,16 @@ const ParentDeskForm: React.FC = () => {
                 onClick={() => reachable && go(s.key)}
                 aria-current={isNow ? "step" : undefined}
                 className={cx(
-                  "flex w-full items-center gap-3 rounded-full px-2 py-1.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70",
-                  isNow ? "bg-white/15" : reachable ? "hover:bg-white/10" : "cursor-default opacity-60",
+                  "flex w-full items-center gap-3 rounded-full px-2 py-1.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+                  isNow ? "bg-blue-50 dark:bg-blue-500/10" : reachable ? "hover:bg-slate-50 dark:hover:bg-gray-800" : "cursor-default opacity-60",
                 )}
               >
-                <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold", isDone ? "bg-white text-blue-700" : isNow ? "bg-white text-blue-700" : "border border-white/40 text-white")}>
+                <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold", isDone || isNow ? "bg-blue-600 text-white" : "border border-slate-300 text-slate-500 dark:border-gray-600 dark:text-gray-400")}>
                   {isDone ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden /> : i + 1}
                 </span>
                 <span className="leading-tight">
                   <span className="block text-sm font-semibold">{t.steps[s.key].label}</span>
-                  <span className="block text-xs text-blue-100">{t.steps[s.key].blurb}</span>
+                  <span className="block text-xs text-slate-500 dark:text-gray-400">{t.steps[s.key].blurb}</span>
                 </span>
               </button>
             </li>
@@ -372,17 +372,17 @@ const ParentDeskForm: React.FC = () => {
       </ol>
       {picked.length > 0 && (
         <div className="mt-auto pt-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-blue-100">{t.writingTo}</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">{t.writingTo}</p>
           <ul className="mt-2 flex flex-wrap gap-1.5">
             {picked.map((s) => (
-              <li key={s.slug} className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-medium">
+              <li key={s.slug} className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800 dark:bg-blue-500/10 dark:text-blue-200">
                 {s.name}
               </li>
             ))}
           </ul>
         </div>
       )}
-      <Link to="/parents/track" className="mt-6 inline-flex items-center gap-1.5 self-start rounded-full text-sm font-semibold text-white underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
+      <Link to="/parents/track" className="mt-6 inline-flex items-center gap-1.5 self-start rounded-full text-sm font-semibold text-blue-700 underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300">
         <Search className="h-4 w-4" aria-hidden /> {t.trackSent}
       </Link>
     </nav>
@@ -443,9 +443,7 @@ const ParentDeskForm: React.FC = () => {
         <button type="button" className={btn.ghost} onClick={() => go(STEPS[idx - 1].key)}>
           <ArrowLeft className="h-4 w-4" aria-hidden /> {t.back}
         </button>
-      ) : (
-        <span className="hidden text-xs text-slate-500 dark:text-gray-400 sm:block">{t.noAccount}</span>
-      )}
+      ) : null}
       {last ? (
         <button type="button" className={cx(btn.primary, "ml-auto")} onClick={() => void send()} disabled={sending}>
           {sending ? <Spin /> : <Send className="h-4 w-4" aria-hidden />}
@@ -475,6 +473,7 @@ const ParentDeskForm: React.FC = () => {
         />
         <AnimatePresence mode="wait" initial={false} custom={dir}>
           <motion.div
+            className="mx-auto w-full max-w-3xl"
             key={step}
             custom={dir}
             initial={reduced ? false : { opacity: 0, x: 16 * dir }}
@@ -512,7 +511,7 @@ const RailDone: React.FC = () => {
   return (
     <div>
       <h2 className="text-2xl font-semibold leading-tight">{t.doneRail}</h2>
-      <p className="mt-2 text-sm text-blue-100">{t.doneRailBlurb}</p>
+      <p className="mt-2 text-sm text-slate-500 dark:text-gray-400">{t.doneRailBlurb}</p>
     </div>
   );
 };
@@ -736,7 +735,8 @@ const StepYou: React.FC<StepProps & { cfg: DeskConfig; countryName: string; onSw
           value={draft.contactPref}
           onChange={(v) => set("contactPref", v)}
           error={errorFor("contactPref")}
-          options={cfg.contactPrefs.map((c) => ({ value: c, label: t.contact[c], icon: CONTACT_ICON[c], disabled: c === "SMS" && !cfg.smsAvailable, note: c === "SMS" && !cfg.smsAvailable ? t.soon : undefined }))}
+          // SMS appears only once it works.
+          options={cfg.contactPrefs.filter((c) => c !== "SMS" || cfg.smsAvailable).map((c) => ({ value: c, label: t.contact[c], icon: CONTACT_ICON[c] }))}
         />
         {errorFor("contactPref") && <p className="mt-1.5 text-xs font-medium text-red-600 dark:text-red-400">{errorFor("contactPref")}</p>}
       </div>
@@ -872,7 +872,6 @@ const StepChildren: React.FC<StepProps & { picked: DeskSchool[]; max: number; na
         open={editing !== null}
         onClose={() => setEditing(null)}
         title={editing === "new" ? t.addChildTitle : t.editChildTitle}
-        subtitle={t.childrenIntro}
         closeLabel={t.close}
         initialFocus={nameRef as React.RefObject<HTMLElement>}
         footer={

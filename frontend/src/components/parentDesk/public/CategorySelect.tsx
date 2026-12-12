@@ -47,7 +47,7 @@ const CategorySelect: React.FC<{
   useEffect(() => {
     if (!open) return;
     setQ("");
-    setHi(Math.max(0, categories.findIndex((c) => c.key === value)));
+    setHi(categories.findIndex((c) => c.key === value)); // -1: nothing looks picked until the parent points
     if (phone) return;
     window.setTimeout(() => search.current?.focus(), 0);
     const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && close();
@@ -71,9 +71,10 @@ const CategorySelect: React.FC<{
     window.setTimeout(() => trigger.current?.focus(), 0);
   };
   const onKey = (e: React.KeyboardEvent) => {
+    const target = shown[hi] ?? (q.trim() ? shown[0] : undefined);
     if (e.key === "ArrowDown") (e.preventDefault(), setHi((h) => Math.min(h + 1, shown.length - 1)));
     else if (e.key === "ArrowUp") (e.preventDefault(), setHi((h) => Math.max(h - 1, 0)));
-    else if (e.key === "Enter" && shown[hi]) (e.preventDefault(), pick(shown[hi].key));
+    else if (e.key === "Enter" && target) (e.preventDefault(), pick(target.key));
     else if (e.key === "Escape") (e.preventDefault(), close(), trigger.current?.focus());
   };
 
@@ -91,7 +92,7 @@ const CategorySelect: React.FC<{
         aria-activedescendant={shown[hi] ? `${listId}-${shown[hi].key}` : undefined}
         role="combobox"
         aria-expanded
-        className="w-full bg-transparent py-2.5 text-[15px] focus:outline-none dark:text-white sm:text-sm"
+        className="w-full bg-transparent py-2.5 text-base focus:outline-none dark:text-white sm:text-sm"
       />
     </div>
   );
@@ -151,7 +152,7 @@ const CategorySelect: React.FC<{
         <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-full", current ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-400 dark:bg-gray-800")}>
           {Icon ? <Icon className="h-4 w-4" aria-hidden /> : <Search className="h-4 w-4" aria-hidden />}
         </span>
-        <span className={cx("min-w-0 flex-1 text-[15px] sm:text-sm", current ? "font-medium text-slate-900 dark:text-white" : "text-slate-400 dark:text-gray-500")}>{current ? label(current) : t.pickTopic}</span>
+        <span className={cx("min-w-0 flex-1 text-base sm:text-sm", current ? "font-medium text-slate-900 dark:text-white" : "text-slate-400 dark:text-gray-500")}>{current ? label(current) : t.pickTopic}</span>
         <ChevronDown className={cx("h-4 w-4 shrink-0 text-slate-400 transition-transform", open && "rotate-180")} aria-hidden />
       </button>
 

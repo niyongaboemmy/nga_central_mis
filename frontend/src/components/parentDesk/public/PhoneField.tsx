@@ -118,7 +118,7 @@ const PhoneField: React.FC<{
           value={value}
           onChange={(e) => type(e.target.value)}
           onBlur={onBlur}
-          className="min-w-0 flex-1 bg-transparent px-3.5 py-2.5 text-[15px] tabular-nums text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white dark:placeholder:text-gray-500 sm:text-sm"
+          className="min-w-0 flex-1 bg-transparent px-3.5 py-2.5 text-base tabular-nums text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white dark:placeholder:text-gray-500 sm:text-sm"
         />
       </div>
       <AnimatePresence>
@@ -135,7 +135,7 @@ const PhoneField: React.FC<{
                 aria-label={t.searchCountry}
                 aria-controls={listId}
                 aria-activedescendant={shown[hi] ? `${listId}-${shown[hi].code}` : undefined}
-                className="w-full bg-transparent py-1 text-sm focus:outline-none dark:text-white"
+                className="w-full bg-transparent py-1 text-base focus:outline-none dark:text-white sm:text-sm"
               />
             </div>
             <ul id={listId} role="listbox" aria-label={t.searchCountry} className="max-h-60 overflow-y-auto py-1">

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { Info, X } from "lucide-react";
 import api from "../../services/api";
 import { useUser } from "../../contexts/UserContext";
@@ -42,7 +43,23 @@ export const activityNoticeAcknowledged = (userId: number): boolean => {
   }
 };
 
+/** Public visitors only: the notice state, for pages that show it inline (Parent Help Desk). */
+export function usePublicActivityNotice(): { show: boolean; dismiss: () => void } {
+  const [show, setShow] = useState(() => !hasCookie());
+  return {
+    show,
+    dismiss: () => {
+      setShow(false);
+      setCookie();
+    },
+  };
+}
+
+/** Pages that show the notice inline (parentDesk/public/ui.tsx PrivacyLine) instead of the floating bar. */
+const INLINE_NOTICE = /^\/(parents|p)(\/|$)/;
+
 export default function ActivityNotice() {
+  const { pathname } = useLocation();
   const { user, isAuthenticated, isLoading } = useUser();
   const userId: number | null = user?.user?.user_id ?? null;
   const [show, setShow] = useState(false);
@@ -60,7 +77,7 @@ export default function ActivityNotice() {
     } else setShow(!hasCookie());
   }, [isAuthenticated, isLoading, userId]);
 
-  if (!show) return null;
+  if (!show || (!isAuthenticated && INLINE_NOTICE.test(pathname))) return null;
   const dismiss = () => {
     setShow(false);
     setCookie();

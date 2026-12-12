@@ -113,8 +113,8 @@ const TrackView: React.FC = () => {
   const rail = (
     <div>
       <h2 className="text-2xl font-semibold leading-tight">{t.trackRailTitle}</h2>
-      <p className="mt-2 text-sm text-blue-100">{t.trackRailBlurb}</p>
-      <Link to="/parents" className="mt-8 inline-flex items-center gap-1.5 rounded-full text-sm font-semibold text-white underline-offset-4 hover:underline">
+      <p className="mt-2 text-sm text-slate-500 dark:text-gray-400">{t.trackRailBlurb}</p>
+      <Link to="/parents" className="mt-8 inline-flex items-center gap-1.5 rounded-full text-sm font-semibold text-blue-700 underline-offset-4 hover:underline dark:text-blue-300">
         <ArrowLeft className="h-4 w-4" aria-hidden /> {t.raiseNew}
       </Link>
     </div>
