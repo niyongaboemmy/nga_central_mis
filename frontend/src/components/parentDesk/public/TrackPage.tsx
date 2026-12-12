@@ -128,12 +128,10 @@ const TrackView: React.FC = () => {
         wide
         rail={
           <div className="flex h-full flex-col gap-8">
-            {cases.length > 1 ? <CaseRail cases={cases} active={active} setActive={setActive} /> : rail}
-            {cases.length > 1 && (
-              <Link to="/parents" className="inline-flex items-center gap-1.5 rounded-full text-sm font-semibold text-blue-700 underline-offset-4 hover:underline dark:text-blue-300">
-                <ArrowLeft className="h-4 w-4" aria-hidden /> {t.raiseNew}
-              </Link>
-            )}
+            {cases.length > 1 ? <CaseRail cases={cases} active={active} setActive={setActive} /> : <OneCaseRail c={cases[0]} />}
+            <Link to="/parents" className="inline-flex items-center gap-1.5 rounded-full text-sm font-semibold text-blue-700 underline-offset-4 hover:underline dark:text-blue-300">
+              <ArrowLeft className="h-4 w-4" aria-hidden /> {t.raiseNew}
+            </Link>
           </div>
         }
       >
@@ -331,6 +329,52 @@ const Description: React.FC<{ text: string }> = ({ text }) => {
   );
 };
 
+/** The left rail for a single case: the reference to keep, and what happens next. */
+const OneCaseRail: React.FC<{ c: ParentCaseView }> = ({ c }) => {
+  const { t } = useDeskText();
+  const { showToast } = useToast();
+  const stage = stageOf(c);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(c.reference);
+      showToast(t.refCopied, "success");
+    } catch {
+      showToast(t.copyFail, "error");
+    }
+  };
+  return (
+    <div>
+      <h2 className="text-2xl font-semibold leading-tight">{t.trackRailTitle}</h2>
+      <div className="mt-6 rounded-2xl bg-slate-50 p-4 dark:bg-gray-800/60">
+        <p className="text-xs font-medium text-slate-500 dark:text-gray-400">{t.yourReference}</p>
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <span className="font-mono text-lg font-semibold tracking-wide">{c.reference}</span>
+          <Tip label={t.copyRef} align="end">
+            <button type="button" onClick={() => void copy()} aria-label={t.copyRef} className={btn.icon}>
+              <Copy className="h-4 w-4" aria-hidden />
+            </button>
+          </Tip>
+        </div>
+        <p className="mt-1 text-xs text-slate-500 dark:text-gray-400">{t.keepRef}</p>
+      </div>
+      <p className="mt-8 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">{t.whatNext}</p>
+      <ol className="mt-3 space-y-3">
+        {t.trackNext.map((s, i) => {
+          const done = stage === 3 ? i < 2 : i < Math.min(stage, 1);
+          return (
+            <li key={i} className="flex gap-3 text-sm text-slate-700 dark:text-gray-200">
+              <span className={cx("grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold", done ? "bg-blue-600 text-white" : "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300")}>
+                {done ? <Check className="h-3.5 w-3.5" aria-hidden /> : i + 1}
+              </span>
+              <span className="pt-0.5">{s}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+};
+
 /** The list of cases on the left rail (desktop) when one code opens several schools. */
 export const CaseRail: React.FC<{ cases: ParentCaseView[]; active: number; setActive: (i: number) => void }> = ({ cases, active, setActive }) => {
   const { t } = useDeskText();
@@ -503,7 +547,7 @@ const CasesView: React.FC<{
           </div>
         </div>
         {/* Progress: four steps with their names, the current one stronger. */}
-        <ol className="mt-5 grid grid-cols-4 gap-2" aria-label={t.progress}>
+        <ol className="mt-5 grid grid-cols-4 gap-2 sm:ml-[60px]" aria-label={t.progress}>
           {t.progressSteps.map((p, i) => {
             const done = i < stage || (i === stage && stage === 3);
             const now = i === stage;
@@ -595,6 +639,8 @@ const CasesView: React.FC<{
             </h2>
           </div>
           <div className="min-h-[12rem] flex-1 px-4 py-4 sm:px-6 lg:min-h-0 lg:overflow-y-auto lg:px-8" aria-live="polite">
+            {/* Like a chat: the newest message sits just above the reply box, the space is above. */}
+            <div className="flex min-h-full flex-col justify-end">
             {c.events.length > 0 && (
               <ol className="space-y-3">
                 <AnimatePresence initial={false}>
@@ -637,6 +683,7 @@ const CasesView: React.FC<{
               </div>
             )}
             <div ref={listEnd} />
+            </div>
           </div>
           {c.canReply ? (
             <div className="border-t border-slate-100 px-4 py-4 dark:border-gray-800 sm:px-6 lg:px-8">
