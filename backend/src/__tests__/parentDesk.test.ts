@@ -96,6 +96,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await controlPool().query("DELETE FROM ParentCase WHERE tenant_id IN (?, ?)", [PRIMARY_TENANT_ID, school?.tid ?? -1]).catch(() => undefined);
+  // Submissions left without cases would count against the per-phone daily limit next run.
+  await controlPool().query("DELETE s FROM ParentSubmission s LEFT JOIN ParentCase c ON c.submission_id = s.submission_id WHERE c.case_id IS NULL").catch(() => undefined);
   await removeSchool(school?.tid, school?.applicationId);
 });
 
@@ -179,6 +181,9 @@ describe("one concern, two schools (D3)", () => {
   let caseA = 0;
   let caseB = 0;
 
+  // A new number each run: the desk allows 3 submissions a day per phone.
+  const kenyan = `071${String(Math.floor(1_000_000 + Math.random() * 8_999_999))}`;
+
   it("creates one case per school, each with only its own children", async () => {
     const r = await request(app)
       .post("/parent-desk/cases")
@@ -186,7 +191,7 @@ describe("one concern, two schools (D3)", () => {
         form({
           schools: [primary.slug, school.slug],
           phoneCountry: "KE",
-          phone: "0712 345 678",
+          phone: kenyan,
           students: [
             { name: "Keza Ineza", school: primary.slug },
             { name: "Ganza Mugisha", school: school.slug },
@@ -205,7 +210,7 @@ describe("one concern, two schools (D3)", () => {
     const [rows] = await controlPool().query<any[]>("SELECT case_id, tenant_id, phone_e164 FROM ParentCase WHERE reference IN (?)", [refs]);
     caseA = Number(rows.find((x) => Number(x.tenant_id) === PRIMARY_TENANT_ID).case_id);
     caseB = Number(rows.find((x) => Number(x.tenant_id) === school.tid).case_id);
-    expect(rows[0].phone_e164).toBe("+254712345678");
+    expect(rows[0].phone_e164).toBe(`+254${kenyan.slice(1)}`);
   });
 
   it("sends one acknowledgement e-mail with every reference and the code", async () => {
