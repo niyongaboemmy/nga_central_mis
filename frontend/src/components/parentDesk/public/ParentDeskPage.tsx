@@ -42,6 +42,7 @@ import Captcha from "../../tenantMgmt/register/Captcha";
 import { DeskError, publicDesk, type ContactPref, type DeskConfig, type DeskSchool, type Relationship, type Submitted, type SubmissionBody } from "../../../api/parentDesk";
 import { checkDescription, checkEmail, checkName, checkPhone, checkSubject, cleanLine, DEFAULT_LIMITS, e164Of, emailSuggestion, expectedDigits, formatPhone, guessCountry, countryOptions, internationalPhone, nationalDigits, phoneComplete } from "./rules";
 import { DeskLangProvider, errorText, useDeskText, type DeskText } from "./i18n";
+import LanguagePrompt from "./LanguagePrompt";
 import PhoneField from "./PhoneField";
 import DoneView from "./DoneView";
 import Sheet from "./Sheet";
@@ -163,6 +164,7 @@ function errorsOf(step: StepKey, d: Draft, cfg: DeskConfig | null, t: DeskText, 
 const ParentDeskPage: React.FC = () => (
   <DeskLangProvider>
     <ParentDeskForm />
+    <LanguagePrompt />
   </DeskLangProvider>
 );
 
