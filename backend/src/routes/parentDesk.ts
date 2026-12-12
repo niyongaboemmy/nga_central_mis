@@ -39,6 +39,11 @@ import * as cases from "../services/parentDesk/cases";
 import { readSettings, saveSettings } from "../services/parentDesk/settings";
 import { assignableStaff, staffByIds } from "../services/parentDesk/schoolSide";
 import logger from "../utils/logger";
+import { consumeStreamTicket, issueStreamTicket, streamTicketTid } from "../services/activity/tokens";
+import { getTenant } from "../tenancy/registry";
+import { tenantRefusal } from "../tenancy/express";
+import { heartbeat, subscribe, type DeskScope } from "../services/parentDesk/live";
+import { createTemplate, deleteTemplate, listTemplates, updateTemplate, BUILT_IN } from "../services/parentDesk/templates";
 
 type H = (req: any, res: any) => Promise<unknown>;
 const ok = (res: any, data: unknown, status = 200) => res.status(status).json({ success: true, data });
@@ -180,6 +185,45 @@ const csv = (list: Array<Record<string, unknown>>) => {
   return [cols.join(","), ...list.map((r) => cols.map((c) => q(r[c])).join(","))].join("\n");
 };
 
+// ---------------------------------------------------------------------------
+// Live updates (services/parentDesk/live.ts)
+// ---------------------------------------------------------------------------
+
+/** POST /live/ticket and POST /cases/:id/presence, on both staff routers. */
+function liveRoutes(r: express.Router, A: (req: any) => cases.DeskAccess) {
+  // EventSource cannot send headers: a single-use 60 s ticket instead of the JWT in the URL.
+  r.post("/live/ticket", wrap(async (req, res) => ok(res, { ticket: issueStreamTicket(A(req).userId) })));
+  r.post("/cases/:id/presence", wrap(async (req, res) => {
+    const a = A(req);
+    const id = idOf(req.params.id);
+    await cases.assertCanSee(a, id);
+    heartbeat(a.scope, a.tid, id, { userId: a.userId, name: a.userName, typing: req.body?.typing === true }, req.body?.leave === true);
+    ok(res, null);
+  }));
+}
+
+/**
+ * GET /school/parent-desk/live?ticket=… and /platform/parent-desk/live?ticket=…
+ * Mounted in app.ts before the routers (which require the Authorization header).
+ * The ticket names its school; a platform ticket must come from the primary tenant.
+ */
+export function parentDeskLiveStream(scope: DeskScope) {
+  return async (req: any, res: any) => {
+    try {
+      const tid = streamTicketTid(req.query.ticket);
+      const tenant = tid ? await getTenant(tid) : null;
+      if (!tenant || tenantRefusal(tenant) || (scope === "PLATFORM" && !tenant.isPrimary)) {
+        return res.status(401).json({ success: false, code: "UNAUTHORIZED", message: "Invalid or expired stream ticket" });
+      }
+      const userId = consumeStreamTicket(req.query.ticket, tenant.tid);
+      if (!userId) return res.status(401).json({ success: false, code: "UNAUTHORIZED", message: "Invalid or expired stream ticket" });
+      subscribe(scope, scope === "PLATFORM" ? null : tenant.tid, userId, res);
+    } catch (e) {
+      send(res, e);
+    }
+  };
+}
+
 export function schoolParentDeskRouter(auth: express.RequestHandler = authenticate) {
   const r = express.Router();
   r.use(auth);
@@ -202,6 +246,23 @@ export function schoolParentDeskRouter(auth: express.RequestHandler = authentica
   r.get("/cases/:id/students/:position/suggestions", wrap(async (req, res) =>
     ok(res, await cases.studentSuggestions(A(req), idOf(req.params.id), Number(req.params.position))),
   ));
+  liveRoutes(r, A);
+  r.get("/templates", wrap(async (req, res) => ok(res, await listTemplates(A(req).tid!))));
+  r.post("/templates", wrap(async (req, res) => {
+    const a = A(req);
+    if (!a.caps.manage) throw new ParentDeskError(403, "FORBIDDEN", "Forbidden");
+    ok(res, await createTemplate(a.tid!, a.userId, req.body ?? {}), 201);
+  }));
+  r.put("/templates/:tpl", wrap(async (req, res) => {
+    const a = A(req);
+    if (!a.caps.manage) throw new ParentDeskError(403, "FORBIDDEN", "Forbidden");
+    ok(res, await updateTemplate(a.tid!, a.userId, idOf(req.params.tpl), req.body ?? {}));
+  }));
+  r.delete("/templates/:tpl", wrap(async (req, res) => {
+    const a = A(req);
+    if (!a.caps.manage) throw new ParentDeskError(403, "FORBIDDEN", "Forbidden");
+    ok(res, await deleteTemplate(a.tid!, idOf(req.params.tpl)));
+  }));
   r.post("/cases/:id/:action", wrap(async (req, res) => {
     const fn = ACTIONS[req.params.action];
     if (!fn || req.params.action === "return") throw new ParentDeskError(404, "NOT_FOUND", "Not found");
@@ -248,6 +309,8 @@ export function platformParentDeskRouter(auth: express.RequestHandler = authenti
   const A = (req: any): cases.DeskAccess => req.deskAccess;
 
   r.get("/overview", wrap(async (_req, res) => ok(res, await cases.overview())));
+  liveRoutes(r, A);
+  r.get("/templates", wrap(async (_req, res) => ok(res, BUILT_IN)));
   r.get("/cases", wrap(async (req, res) => ok(res, await cases.list(A(req), req.query))));
   r.get("/cases/:id", wrap(async (req, res) => ok(res, await cases.detail(A(req), idOf(req.params.id)))));
   r.post("/cases/:id/:action", wrap(async (req, res) => {

@@ -1,9 +1,9 @@
 /** A school's Parent Help Desk settings (PARENT_DESK_MANAGE) and the link + QR to share with parents. */
 import React, { useEffect, useMemo, useState } from "react";
 import qrcode from "qrcode-generator";
-import { Copy, Download, Save } from "lucide-react";
+import { Copy, Download, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useToast } from "../../../contexts/ToastContext";
-import { schoolDesk, type DeskSettings as Settings } from "../../../api/parentDesk";
+import { schoolDesk, type DeskSettings as Settings, type DeskTemplate } from "../../../api/parentDesk";
 import { parentDeskHref } from "../../../utils/registrationSite";
 import { btn, card, cx, field } from "./deskUi";
 
@@ -142,7 +142,107 @@ const DeskSettings: React.FC = () => {
           </button>
         </div>
       </section>
+      <SavedReplies />
     </div>
+  );
+};
+
+/** The school's own saved replies, next to the built-in ones every school gets. */
+const SavedReplies: React.FC = () => {
+  const { showToast } = useToast();
+  const [list, setList] = useState<DeskTemplate[] | null>(null);
+  const [edit, setEdit] = useState<{ id: number | null; title: string; body: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    schoolDesk
+      .templates()
+      .then(setList)
+      .catch(() => (setList([]), showToast("Couldn't load the saved replies.", "error")));
+  }, [showToast]);
+
+  const save = async () => {
+    if (!edit) return;
+    if (edit.title.trim().length < 2 || edit.body.trim().length < 2) return showToast("Give the reply a name and a text.", "error");
+    setBusy(true);
+    try {
+      const body = { title: edit.title.trim(), body: edit.body.trim() };
+      setList(edit.id ? await schoolDesk.updateTemplate(edit.id, body) : await schoolDesk.createTemplate(body));
+      setEdit(null);
+      showToast("Saved reply saved", "success");
+    } catch (e: any) {
+      showToast(e?.message || "Couldn't save it.", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async (t: DeskTemplate) => {
+    if (!window.confirm(`Delete the saved reply “${t.title}”?`)) return;
+    try {
+      setList(await schoolDesk.deleteTemplate(Number(t.id)));
+      showToast("Saved reply deleted", "success");
+    } catch (e: any) {
+      showToast(e?.message || "Couldn't delete it.", "error");
+    }
+  };
+
+  return (
+    <section className={cx(card, "p-5 lg:col-span-2")}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-semibold">Saved replies</p>
+          <p className="text-sm text-slate-500 dark:text-gray-400">
+            Ready answers staff can insert and edit. Use {"{parent}"}, {"{children}"}, {"{reference}"} and {"{school}"}: they are filled in for each case.
+          </p>
+        </div>
+        <button type="button" className={btn.ghost} onClick={() => setEdit({ id: null, title: "", body: "" })}>
+          <Plus className="h-4 w-4" aria-hidden /> New saved reply
+        </button>
+      </div>
+      {edit && (
+        <div className="mt-4 space-y-2 rounded-2xl border border-blue-200 p-3 dark:border-blue-500/30">
+          <input value={edit.title} maxLength={80} onChange={(e) => setEdit({ ...edit, title: e.target.value })} placeholder="Name, e.g. Fees: receipt needed" aria-label="Name" className={field} />
+          <textarea value={edit.body} maxLength={2000} rows={4} onChange={(e) => setEdit({ ...edit, body: e.target.value })} placeholder="Dear {parent}, …" aria-label="Text" className={cx(field, "resize-y")} />
+          <div className="flex justify-end gap-2">
+            <button type="button" className={btn.ghost} onClick={() => setEdit(null)}>
+              Cancel
+            </button>
+            <button type="button" className={btn.primary} disabled={busy} onClick={() => void save()}>
+              <Save className="h-4 w-4" aria-hidden /> {busy ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </div>
+      )}
+      {list === null ? (
+        <div className="mt-4 space-y-2" role="status" aria-busy="true" aria-label="Loading saved replies">
+          <div className="h-12 animate-pulse rounded-2xl bg-slate-100 dark:bg-gray-800" />
+          <div className="h-12 animate-pulse rounded-2xl bg-slate-100 dark:bg-gray-800" />
+        </div>
+      ) : (
+        <ul className="mt-4 divide-y divide-slate-100 dark:divide-gray-800">
+          {list.map((t) => (
+            <li key={t.id} className="flex items-start gap-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  {t.title}
+                  {t.builtIn && <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-semibold text-slate-500 dark:bg-gray-800 dark:text-gray-400">Built in</span>}
+                </p>
+                <p className="line-clamp-2 text-xs text-slate-500 dark:text-gray-400">{t.body}</p>
+              </div>
+              {!t.builtIn && (
+                <span className="flex shrink-0 gap-0.5">
+                  <button type="button" className={btn.icon} aria-label={`Edit ${t.title}`} title="Edit" onClick={() => setEdit({ id: Number(t.id), title: t.title, body: t.body })}>
+                    <Pencil className="h-4 w-4" aria-hidden />
+                  </button>
+                  <button type="button" className={btn.icon} aria-label={`Delete ${t.title}`} title="Delete" onClick={() => void remove(t)}>
+                    <Trash2 className="h-4 w-4" aria-hidden />
+                  </button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 };
 

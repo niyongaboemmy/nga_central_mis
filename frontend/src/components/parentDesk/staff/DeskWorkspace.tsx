@@ -9,11 +9,47 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Inbox, Link2, RefreshCw, Search, ShieldAlert, UserRound, X, type LucideIcon } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowUp, ArrowUpDown, Bell, BellOff, Inbox, Link2, RefreshCw, Search, ShieldAlert, Tag, UserRound, X, type LucideIcon } from "lucide-react";
 import { useViewportFit } from "../../elearning/ui/useViewportFit";
 import { publicDesk, type CaseFilter, type CaseRowView, type DeskApi } from "../../../api/parentDesk";
 import CaseDetail from "./CaseDetail";
+import SelectField from "../../ui/SelectField";
 import { Avatar, OverdueChip, PriorityChip, SkeletonRows, StatusChip, cx, dueText, shortWhen } from "./deskUi";
+import { SOUND_KEY, announceDeskChange, playChime, soundOn, useDeskLive } from "./useDeskLive";
+
+const SORTS: Array<{ key: string; label: string }> = [
+  { key: "", label: "Priority" },
+  { key: "newest", label: "Newest first" },
+  { key: "oldest", label: "Oldest first" },
+  { key: "due", label: "Reply due soonest" },
+  { key: "updated", label: "Recently updated" },
+];
+
+/** "Updated 20 s ago", refreshed every few seconds. */
+const Freshness: React.FC<{ mode: string; at: number }> = ({ mode, at }) => {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => tick((n) => n + 1), 5_000);
+    return () => window.clearInterval(t);
+  }, []);
+  const secs = at ? Math.max(0, Math.round((Date.now() - at) / 1000)) : null;
+  const ago = secs === null ? "" : secs < 10 ? "just now" : secs < 60 ? `${secs} s ago` : `${Math.round(secs / 60)} min ago`;
+  const live = mode === "live";
+  return (
+    <span
+      className="inline-flex items-center gap-1.5"
+      title={live ? "Connected: new cases and replies appear by themselves" : "Not connected live: the list checks every minute"}
+    >
+      <span className="relative flex h-2 w-2" aria-hidden>
+        {live && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:hidden" />}
+        <span className={cx("relative inline-flex h-2 w-2 rounded-full", live ? "bg-emerald-500" : mode === "connecting" ? "bg-amber-400" : "bg-slate-400")} />
+      </span>
+      {live ? "Live" : mode === "connecting" ? "Connecting" : "Updated"}
+      {ago && <span className="text-slate-400 dark:text-gray-500">· {ago}</span>}
+    </span>
+  );
+};
 
 export interface Folder {
   key: string;
@@ -49,14 +85,27 @@ const DeskWorkspace: React.FC<{
   const selected = Number(params.get("case")) || null;
   const folder = folders.find((f) => f.key === params.get("f")) ?? folders[0];
   const [q, setQ] = useState("");
-  const filter = useMemo<CaseFilter>(() => ({ ...folder.filter, q: q.trim() || undefined }), [folder, q]);
+  const topic = params.get("topic") ?? "";
+  const sort = params.get("sort") ?? "";
+  const filter = useMemo<CaseFilter>(
+    () => ({ ...folder.filter, q: q.trim() || undefined, category: topic || folder.filter.category, sort: sort || undefined }),
+    [folder, q, topic, sort],
+  );
+  const [updatedAt, setUpdatedAt] = useState(0);
+  const [fresh, setFresh] = useState<Set<number>>(new Set());
+  const [newCount, setNewCount] = useState(0);
+  const [sound, setSound] = useState(soundOn);
+  const known = useRef<Set<number> | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [liveTick, setLiveTick] = useState(0);
   const [cases, setCases] = useState<CaseRowView[] | null>(null);
   const [restricted, setRestricted] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [categories, setCategories] = useState<Array<{ key: string; label: string }>>();
   const seq = useRef(0);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
-  const height = useViewportFit(frame, { gap: 16, min: 460 });
+  // Low minimum so phones held sideways still get the fixed frame.
+  const height = useViewportFit(frame, { gap: 16, min: 320 });
 
   const load = useCallback(
     async (manual = false) => {
@@ -65,8 +114,20 @@ const DeskWorkspace: React.FC<{
       try {
         const out = await desk.cases(filter);
         if (n !== seq.current) return;
+        // Cases that were not in the list before and are still new: highlight and count them.
+        if (known.current) {
+          const arrived = out.cases.filter((c) => !known.current!.has(c.id) && c.status === "RECEIVED").map((c) => c.id);
+          if (arrived.length) {
+            setFresh((f) => new Set([...f, ...arrived]));
+            window.setTimeout(() => setFresh((f) => new Set([...f].filter((id) => !arrived.includes(id)))), 6_000);
+            if ((listRef.current?.scrollTop ?? 0) > 40) setNewCount((k) => k + arrived.length);
+            if (soundOn()) playChime();
+          }
+        }
+        known.current = new Set(out.cases.map((c) => c.id));
         setCases(out.cases);
         setRestricted(out.restricted);
+        setUpdatedAt(Date.now());
       } catch {
         if (n === seq.current) setCases((c) => c ?? []);
       } finally {
@@ -79,16 +140,34 @@ const DeskWorkspace: React.FC<{
 
   useEffect(() => {
     setCases(null);
+    known.current = null;
+    setNewCount(0);
     const t = window.setTimeout(() => void load(), filter.q ? 300 : 0);
     return () => window.clearTimeout(t);
   }, [load, filter.q]);
 
+  // Live: the server says when a case changes; the list and counts reload shortly after
+  // (several notices in a row make one reload). The open case reloads itself quietly.
+  const pending = useRef<number | null>(null);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const { mode, presence } = useDeskLive(desk, (m) => {
+    if (pending.current) window.clearTimeout(pending.current);
+    pending.current = window.setTimeout(() => {
+      pending.current = null;
+      void load();
+      onChanged?.();
+      announceDeskChange();
+    }, 400);
+    if (m.id === selectedRef.current) setLiveTick((n) => n + 1);
+  });
   useEffect(() => {
-    const tick = window.setInterval(() => document.visibilityState === "visible" && void load(), 60_000);
+    // Polling stays as the safety net: every minute, or every 3 minutes while live.
+    const tick = window.setInterval(() => document.visibilityState === "visible" && void load(), mode === "live" ? 180_000 : 60_000);
     const back = () => document.visibilityState === "visible" && void load();
     document.addEventListener("visibilitychange", back);
     return () => (window.clearInterval(tick), document.removeEventListener("visibilitychange", back));
-  }, [load]);
+  }, [load, mode]);
 
   useEffect(() => {
     publicDesk
@@ -106,9 +185,31 @@ const DeskWorkspace: React.FC<{
     },
     [params, selected, setParams],
   );
+  const setParam = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    next.delete("case");
+    setParams(next, { replace: true });
+  };
+  const toggleSound = () => {
+    const on = !sound;
+    setSound(on);
+    try {
+      localStorage.setItem(SOUND_KEY, on ? "on" : "off");
+    } catch {
+      /* private mode */
+    }
+    if (on) playChime();
+  };
+  const showNew = () => {
+    listRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
+    setNewCount(0);
+  };
   const pickFolder = (key: string) => {
     const next = new URLSearchParams();
     if (key !== folders[0].key) next.set("f", key);
+    if (sort) next.set("sort", sort);
     setParams(next);
     setQ("");
     onFolder?.();
@@ -116,6 +217,7 @@ const DeskWorkspace: React.FC<{
   const changed = () => {
     void load();
     onChanged?.();
+    announceDeskChange();
   };
 
   const index = cases && selected ? cases.findIndex((c) => c.id === selected) : -1;
@@ -227,6 +329,16 @@ const DeskWorkspace: React.FC<{
                 >
                   <RefreshCw className={cx("h-4 w-4", refreshing && "animate-spin")} aria-hidden />
                 </button>
+                <button
+                  type="button"
+                  onClick={toggleSound}
+                  aria-pressed={sound}
+                  aria-label={sound ? "Sound on for new cases. Turn it off" : "Sound off. Play a sound for new cases"}
+                  title={sound ? "Sound on for new cases" : "Sound off for new cases"}
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-400 dark:hover:bg-gray-800"
+                >
+                  {sound ? <Bell className="h-4 w-4" aria-hidden /> : <BellOff className="h-4 w-4" aria-hidden />}
+                </button>
               </div>
               {/* Folders as chips below 2xl */}
               <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 2xl:hidden" role="tablist" aria-label="Folders">
@@ -251,9 +363,48 @@ const DeskWorkspace: React.FC<{
                   );
                 })}
               </div>
-              <p className="flex items-center justify-between px-1 text-xs text-slate-500 dark:text-gray-400">
-                <span className="font-semibold text-slate-700 dark:text-gray-200">{folder.label}</span>
-                <span className="tabular-nums">{cases ? `${cases.length} ${cases.length === 1 ? "case" : "cases"}` : ""}</span>
+              <div className="flex items-center gap-1.5">
+                <label className="relative min-w-0 flex-1" title="Show one topic only">
+                  <Tag className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden />
+                  <SelectField
+                    aria-label="Topic"
+                    value={topic}
+                    onChange={(e) => setParam("topic", e.target.value)}
+                    className={cx(
+                      "h-8 w-full appearance-none truncate rounded-full border pl-8 pr-3 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+                      topic ? "border-blue-600 bg-blue-50 text-blue-800 dark:bg-blue-500/10 dark:text-blue-200" : "border-slate-200 bg-white text-slate-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200",
+                    )}
+                  >
+                    <option value="">All topics</option>
+                    {categories?.map((c) => (
+                      <option key={c.key} value={c.key}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </SelectField>
+                </label>
+                <label className="relative min-w-0 flex-1" title="Order of the list">
+                  <ArrowUpDown className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden />
+                  <SelectField
+                    aria-label="Sort"
+                    value={sort}
+                    onChange={(e) => setParam("sort", e.target.value)}
+                    className="h-8 w-full appearance-none truncate rounded-full border border-slate-200 bg-white pl-8 pr-3 text-xs font-medium text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                  >
+                    {SORTS.map((o) => (
+                      <option key={o.key} value={o.key}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </SelectField>
+                </label>
+              </div>
+              <p className="flex items-center justify-between gap-2 px-1 text-xs text-slate-500 dark:text-gray-400">
+                <span className="truncate">
+                  <span className="font-semibold text-slate-700 dark:text-gray-200">{folder.label}</span>
+                  <span className="tabular-nums">{cases ? ` · ${cases.length} ${cases.length === 1 ? "case" : "cases"}` : ""}</span>
+                </span>
+                <Freshness mode={mode} at={updatedAt} />
               </p>
             </div>
             {listTop}
@@ -263,7 +414,20 @@ const DeskWorkspace: React.FC<{
                 {restricted} child-safety {restricted === 1 ? "case is" : "cases are"} open for the safeguarding team only.
               </p>
             )}
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div ref={listRef} onScroll={(e) => newCount && (e.currentTarget.scrollTop < 20) && setNewCount(0)} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <AnimatePresence>
+                {newCount > 0 && (
+                  <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="sticky top-2 z-10 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={showNew}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" aria-hidden /> {newCount} new {newCount === 1 ? "case" : "cases"}
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
               {cases === null ? (
                 <SkeletonRows />
               ) : !cases.length ? (
@@ -276,11 +440,22 @@ const DeskWorkspace: React.FC<{
                 </div>
               ) : (
                 <ul aria-label="Case list">
-                  {cases.map((c) => (
-                    <li key={c.id} id={`desk-row-${c.id}`}>
-                      <Row c={c} scope={scope} active={selected === c.id} onClick={() => select(c.id)} />
-                    </li>
-                  ))}
+                  <AnimatePresence initial={false}>
+                    {cases.map((c) => (
+                      <motion.li
+                        key={c.id}
+                        id={`desk-row-${c.id}`}
+                        layout="position"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.25 }}
+                        className="overflow-hidden"
+                      >
+                        <Row c={c} scope={scope} active={selected === c.id} fresh={fresh.has(c.id)} onClick={() => select(c.id)} />
+                      </motion.li>
+                    ))}
+                  </AnimatePresence>
                 </ul>
               )}
             </div>
@@ -298,6 +473,8 @@ const DeskWorkspace: React.FC<{
                 onBack={() => select(null)}
                 onChanged={changed}
                 onOpen={select}
+                liveTick={liveTick}
+                viewers={presence[selected]}
                 nav={cases && index >= 0 ? { index, total: cases.length, prev: index > 0 ? () => step(-1) : undefined, next: index < cases.length - 1 ? () => step(1) : undefined } : undefined}
               />
             ) : (
@@ -328,7 +505,7 @@ const FolderButton: React.FC<{ f: Folder; active: boolean; onClick: () => void }
   </button>
 );
 
-const Row: React.FC<{ c: CaseRowView; scope: "SCHOOL" | "PLATFORM"; active: boolean; onClick: () => void }> = ({ c, scope, active, onClick }) => {
+const Row: React.FC<{ c: CaseRowView; scope: "SCHOOL" | "PLATFORM"; active: boolean; fresh?: boolean; onClick: () => void }> = ({ c, scope, active, fresh, onClick }) => {
   const unread = c.status === "RECEIVED";
   const open = !["RESOLVED", "CLOSED", "REJECTED"].includes(c.status);
   return (
@@ -338,7 +515,7 @@ const Row: React.FC<{ c: CaseRowView; scope: "SCHOOL" | "PLATFORM"; active: bool
       aria-current={active ? "true" : undefined}
       className={cx(
         "flex w-full gap-3 border-b border-slate-100 px-3 py-3 text-left transition-colors focus:outline-none focus-visible:bg-blue-50 dark:border-gray-800 dark:focus-visible:bg-blue-500/10",
-        active ? "bg-blue-50 dark:bg-blue-500/10" : unread ? "bg-white hover:bg-slate-50 dark:bg-gray-900 dark:hover:bg-gray-800/60" : "bg-slate-50/40 hover:bg-slate-50 dark:bg-gray-900 dark:hover:bg-gray-800/60",
+        active ? "bg-blue-50 dark:bg-blue-500/10" : fresh ? "bg-blue-50/70 dark:bg-blue-500/10" : unread ? "bg-white hover:bg-slate-50 dark:bg-gray-900 dark:hover:bg-gray-800/60" : "bg-slate-50/40 hover:bg-slate-50 dark:bg-gray-900 dark:hover:bg-gray-800/60",
       )}
     >
       <Avatar name={c.parentName} status={c.status} />

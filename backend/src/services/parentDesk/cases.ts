@@ -114,6 +114,10 @@ async function load(a: DeskAccess, id: number): Promise<CaseRow> {
   if (!c || !canSee(a, c)) throw new ParentDeskError(404, "NOT_FOUND", "Case not found.");
   return c;
 }
+/** Throws "not found" unless this person may see the case (presence heartbeats). */
+export async function assertCanSee(a: DeskAccess, id: number): Promise<void> {
+  await load(a, id);
+}
 function need(a: DeskAccess, c: CaseRow, action: Action) {
   if (!can(a, c, action)) throw new ParentDeskError(403, "FORBIDDEN", "You can't do that on this case.");
 }
@@ -383,6 +387,7 @@ export interface ListFilter {
   q?: string;
   tid?: string;
   escalated?: string;
+  sort?: string;
 }
 
 export async function list(a: DeskAccess, f: ListFilter) {
@@ -418,7 +423,15 @@ export async function list(a: DeskAccess, f: ListFilter) {
     where.push("(c.reference LIKE ? OR c.subject LIKE ? OR c.parent_name LIKE ? OR EXISTS (SELECT 1 FROM ParentCaseStudent s WHERE s.case_id = c.case_id AND s.student_name LIKE ?))");
     params.push(like, like, like, like);
   }
-  const listRows = await listCases(where.join(" AND ") || "1=1", params, "FIELD(c.priority,'URGENT','HIGH','NORMAL','LOW'), c.created_at DESC", 300);
+  // Default: most urgent first, then newest. The inbox can also sort by age or by reply deadline.
+  const ORDER: Record<string, string> = {
+    newest: "c.created_at DESC",
+    oldest: "c.created_at ASC",
+    due: "c.first_response_at IS NOT NULL, c.first_response_due_at IS NULL, c.first_response_due_at ASC, c.created_at ASC",
+    updated: "c.updated_at DESC",
+  };
+  const order = ORDER[String(f.sort ?? "")] ?? "FIELD(c.priority,'URGENT','HIGH','NORMAL','LOW'), c.created_at DESC";
+  const listRows = await listCases(where.join(" AND ") || "1=1", params, order, 300);
   let restricted = 0;
   if (a.scope === "SCHOOL" && a.caps.view && !a.caps.safety) {
     const safetyKeys = CATEGORIES.filter((x) => x.safety).map((x) => x.key);

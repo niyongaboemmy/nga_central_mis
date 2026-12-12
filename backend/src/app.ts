@@ -58,7 +58,7 @@ import platformRoutes from "./routes/platform";
 import tenantBrandingRoutes from "./routes/tenantBranding";
 import onboardingRoutes, { publicPackagesRouter } from "./routes/onboarding";
 import platformConsoleRoutes from "./routes/platformConsole";
-import { platformParentDeskRouter, publicParentDeskRouter, schoolParentDeskRouter } from "./routes/parentDesk";
+import { parentDeskLiveStream, platformParentDeskRouter, publicParentDeskRouter, schoolParentDeskRouter } from "./routes/parentDesk";
 import platformTenantRoutes from "./routes/platformTenants";
 import tenantAccountRoutes from "./routes/tenantAccount";
 import { installExpressTenantBinding, tenantMiddleware } from "./tenancy/express";
@@ -246,6 +246,9 @@ app.use("/packages", publicPackagesRouter);
 app.use("/onboarding", onboardingRoutes);
 // Parent Help Desk (PARENT_HELP_DESK_PLAN.md): public on amashuri.com, school inbox, platform console.
 app.use("/parent-desk", publicParentDeskRouter());
+// Live streams authenticate with a ticket, so they come before the routers' auth.
+app.get("/school/parent-desk/live", parentDeskLiveStream("SCHOOL"));
+app.get("/platform/parent-desk/live", parentDeskLiveStream("PLATFORM"));
 app.use("/school/parent-desk", schoolParentDeskRouter());
 app.use("/platform/parent-desk", platformParentDeskRouter());
 app.use("/platform", platformConsoleRoutes);

@@ -8,6 +8,7 @@ import crypto from "crypto";
 import { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { controlPool } from "../../db/platform";
 import { CaseStatus, Priority, Route } from "./constants";
+import { caseChanged } from "./live";
 
 export const utc = (d: Date = new Date()) => d.toISOString().slice(0, 19).replace("T", " ");
 export const ISO = (col: string) => `DATE_FORMAT(${col}, '%Y-%m-%dT%H:%i:%sZ')`;
@@ -164,6 +165,8 @@ export async function addEvent(
     q,
   );
   await exec("UPDATE ParentCase SET updated_at = ? WHERE case_id = ?", [utc(), caseId], q);
+  // Tell the open inboxes (services/parentDesk/live.ts); never fails the write.
+  caseChanged(caseId, e.kind, { kind: actor.kind, userId: actor.userId ?? null });
   return r.insertId;
 }
 
