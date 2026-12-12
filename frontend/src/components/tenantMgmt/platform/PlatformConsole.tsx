@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import ConfirmDialog from "../../ui/ConfirmDialog";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Building2, CreditCard, FileStack, LayoutDashboard, LifeBuoy, Package, RefreshCw, ScrollText, School, Settings2, ShieldOff, type LucideIcon } from "lucide-react";
+import { Building2, CreditCard, FileStack, LayoutDashboard, LifeBuoy, MessageSquareHeart, Package, RefreshCw, ScrollText, School, Settings2, ShieldOff, type LucideIcon } from "lucide-react";
 import PageHeader, { HeaderTabs } from "../../ui/PageHeader";
 import { TRACKER_STEPS } from "../../../api/tenantMgmt";
 import { EmptyState } from "../kit";
@@ -17,10 +17,11 @@ import PackagesPage from "./PackagesPage";
 import SettingsPage from "./SettingsPage";
 import AuditPage from "./AuditPage";
 import SupportPage from "./SupportPage";
+import PlatformParentDesk from "../../parentDesk/staff/PlatformParentDesk";
 
 /** Primary-tenant console, /platform/* (MULTI_TENANCY_TENANT_MANAGEMENT_PLAN.md §6.3-6.8, §8). */
 
-type TabKey = "dashboard" | "schools" | "applications" | "billing" | "packages" | "support" | "audit" | "settings";
+type TabKey = "dashboard" | "schools" | "applications" | "billing" | "packages" | "support" | "parents" | "audit" | "settings";
 
 // Workflow order: see the platform, then the schools, then the pipeline that brings new ones in,
 // then money, catalogue, help and history; settings last.
@@ -31,6 +32,7 @@ export const CONSOLE_TABS: Array<{ key: TabKey; label: string; icon: LucideIcon;
   { key: "billing", label: "Billing", icon: CreditCard, caps: ["invoice", "confirm", "waive"] },
   { key: "packages", label: "Packages", icon: Package, caps: ["packages"] },
   { key: "support", label: "Support", icon: LifeBuoy, caps: ["support"] },
+  { key: "parents", label: "Parents", icon: MessageSquareHeart, caps: ["parentDesk", "parentDeskManage"] },
   { key: "audit", label: "Audit", icon: ScrollText, caps: ["audit"] },
   { key: "settings", label: "Settings", icon: Settings2, caps: ["packages"] },
 ];
@@ -42,6 +44,7 @@ const PAGES: Record<TabKey, React.ReactNode> = {
   billing: <BillingPage />,
   packages: <PackagesPage />,
   support: <SupportPage />,
+  parents: <PlatformParentDesk />,
   audit: <AuditPage />,
   settings: <SettingsPage />,
 };

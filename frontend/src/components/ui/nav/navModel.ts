@@ -57,6 +57,7 @@ import {
   Users2,
   UsersRound,
   type LucideIcon,
+  MessageSquareHeart,
 } from "lucide-react";
 import { ANALYTICS_TABS } from "../../analytics/nav";
 import { Permissions } from "../../../constants/permissions";
@@ -277,6 +278,8 @@ export function buildNavAreas(ctx: NavContext): NavArea[] {
           items: [
             { label: "Early warning", path: "/early-warning", icon: Radar, requiredCapability: "EARLY_WARNING_VIEW" },
             { label: "Safeguarding", path: "/safeguarding", icon: ShieldAlert, requiredPermission: Permissions.SAFEGUARDING_MANAGE },
+            // Admins by default (migration 151); anyone else only sees cases assigned to them, from the bell.
+            { label: "Parent Help Desk", path: "/parent-desk", icon: MessageSquareHeart, requiredCapability: ["PARENT_DESK_VIEW", "PARENT_DESK_SAFETY", "PARENT_DESK_RESPOND"] },
           ],
         },
         {

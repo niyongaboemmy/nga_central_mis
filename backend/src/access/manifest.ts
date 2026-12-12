@@ -166,6 +166,12 @@ export const MIS_MANIFEST = defineManifest({
     // Safeguarding concerns and wellbeing check-ins (nga-desktop NEXT_FEATURES_ANALYSIS §3 #5).
     // Restricted and audited; holders are alerted to every new concern.
     SAFEGUARDING_MANAGE: W("See and act on safeguarding concerns", "WELFARE", { ...SCHOOL_ONLY, restricted: true }),
+    // Parent Help Desk (PARENT_HELP_DESK_PLAN.md §5.4): admins hold these by default (presets).
+    PARENT_DESK_VIEW: R("See the Parent Help Desk inbox and its cases", "WELFARE", ["detail"], SCHOOL_ONLY),
+    PARENT_DESK_RESPOND: W("Reply to parents and work on Parent Help Desk cases", "WELFARE", SCHOOL_ONLY),
+    PARENT_DESK_ASSIGN: W("Assign, prioritise and escalate Parent Help Desk cases", "WELFARE", SCHOOL_ONLY),
+    PARENT_DESK_MANAGE: W("Manage the Parent Help Desk settings", "WELFARE", SCHOOL_ONLY),
+    PARENT_DESK_SAFETY: W("See and handle child-safety Parent Help Desk cases", "WELFARE", { ...SCHOOL_ONLY, restricted: true }),
     // Student side projects (STUDENT_PROJECTS_IMPLEMENTATION_PLAN.md §4). MANAGE_OWN is legacy-visible
     // (students reach routes through the legacy STUDENT role); the rest are v2-only. No role
     // keyword in any name. Seeded by migration 128; MANAGE_OWN goes to every role since 129
@@ -209,6 +215,8 @@ export const MIS_MANIFEST = defineManifest({
     PLATFORM_PACKAGES_MANAGE: W("Edit the package catalogue and prices", "SYSTEM", { ...SCHOOL_ONLY, restricted: true }),
     PLATFORM_SUPPORT_ACCESS: W("Open a support session a school granted", "SYSTEM", { ...SCHOOL_ONLY, restricted: true }),
     PLATFORM_AUDIT_VIEW: R("View the platform audit log", "SYSTEM", ["detail"], SCHOOL_ONLY),
+    PLATFORM_PARENT_DESK_VIEW: R("See every school's Parent Help Desk cases (audited)", "SYSTEM", ["detail"], { ...SCHOOL_ONLY, restricted: true }),
+    PLATFORM_PARENT_DESK_MANAGE: W("Act on escalated and Amashuri Parent Help Desk cases", "SYSTEM", { ...SCHOOL_ONLY, restricted: true }),
     // A school's own account with the platform: profile/branding and its subscription.
     SCHOOL_SETTINGS_MANAGE: W("Manage the school profile, branding and setup", "SYSTEM", SCHOOL_ONLY),
     SCHOOL_BILLING_MANAGE: W("See the subscription, pay invoices, grant support access", "FINANCE", SCHOOL_ONLY),

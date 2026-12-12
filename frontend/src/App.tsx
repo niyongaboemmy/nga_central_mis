@@ -25,6 +25,10 @@ const SupportSessionLanding = lazy(() => import("./components/tenantMgmt/platfor
 import { isRegistrationSite, misHref, useRegistrationSiteHead } from "./utils/registrationSite";
 const LandingPage = lazy(() => import("./components/landing/LandingPage"));
 const DevelopersPage = lazy(() => import("./components/developers/DevelopersPage"));
+const ParentDeskPage = lazy(() => import("./components/parentDesk/public/ParentDeskPage"));
+const ParentTrackPage = lazy(() => import("./components/parentDesk/public/TrackPage"));
+const ParentShortLink = lazy(() => import("./components/parentDesk/public/TrackPage").then((m) => ({ default: m.ShortLinkPage })));
+const ParentDeskInbox = lazy(() => import("./components/parentDesk/staff/ParentDeskInbox"));
 const StaffDocsPage = lazy(() => import("./components/docs/StaffDocsPage"));
 import Profile from "./components/Profile";
 import Dashboard from "./components/Dashboard";
@@ -317,6 +321,10 @@ const RegistrationSiteRoutes: React.FC = () => {
       <Route path="/register" element={<Suspense fallback={null}><RegisterSchoolPage /></Suspense>} />
       <Route path="/register-school" element={<Navigate to="/register" replace />} />
       <Route path="/developers" element={<Suspense fallback={null}><DevelopersPage /></Suspense>} />
+      <Route path="/parents" element={<Suspense fallback={null}><ParentDeskPage /></Suspense>} />
+      <Route path="/parents/track" element={<Suspense fallback={null}><ParentTrackPage /></Suspense>} />
+      <Route path="/parents/:slug" element={<Suspense fallback={null}><ParentDeskPage /></Suspense>} />
+      <Route path="/p/:token" element={<Suspense fallback={null}><ParentShortLink /></Suspense>} />
       <Route
         path="/onboarding"
         element={<Suspense fallback={null}><OnboardingTracker /></Suspense>}
@@ -495,6 +503,10 @@ function App() {
             <Route path="/apps" element={<AppsInstallerPage />} />
             {/* Integration guide for partner developers: SSO, sync, reminders. Public. */}
             <Route path="/developers" element={<Suspense fallback={null}><DevelopersPage /></Suspense>} />
+            <Route path="/parents" element={<Suspense fallback={null}><ParentDeskPage /></Suspense>} />
+            <Route path="/parents/track" element={<Suspense fallback={null}><ParentTrackPage /></Suspense>} />
+            <Route path="/parents/:slug" element={<Suspense fallback={null}><ParentDeskPage /></Suspense>} />
+            <Route path="/p/:token" element={<Suspense fallback={null}><ParentShortLink /></Suspense>} />
             {/* NGA desktop app: sign in through the browser, Postman-style (public, unwrapped). */}
             <Route path="/desktop/signin" element={<DesktopBrowserSignIn />} />
             <Route path="/desktop/complete" element={<DesktopSignInComplete />} />
@@ -1148,6 +1160,18 @@ function App() {
                 <ProtectedRoute>
                   <SystemLayoutWrapper>
                     <ScheduleDetail />
+                  </SystemLayoutWrapper>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/parent-desk"
+              element={
+                <ProtectedRoute>
+                  <SystemLayoutWrapper>
+                    <Suspense fallback={null}>
+                      <ParentDeskInbox />
+                    </Suspense>
                   </SystemLayoutWrapper>
                 </ProtectedRoute>
               }

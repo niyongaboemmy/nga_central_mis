@@ -1,0 +1,208 @@
+/**
+ * Building blocks of the public Parent Help Desk pages (amashuri.com/parents).
+ * House rules: blue only, flat (no shadows), rounded-2xl cards, rounded-full buttons.
+ */
+import React, { useId } from "react";
+import { Link } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
+import { AlertCircle, Check, Loader2, type LucideIcon } from "lucide-react";
+import { AmashuriMark } from "../../brand/AmashuriLogo";
+import ThemeToggle from "../../ui/ThemeToggle";
+import { useMotion } from "../../../design/motion";
+import { Shake } from "../../tenantMgmt/register/fields";
+
+export const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(" ");
+
+export const input = (error?: string | null, ok?: boolean) =>
+  cx(
+    "w-full rounded-xl border bg-white px-3.5 py-2.5 text-[15px] text-slate-900 placeholder:text-slate-400 transition-colors sm:text-sm",
+    "focus:outline-none focus:ring-2 focus:ring-blue-500/30 dark:bg-gray-900 dark:text-white dark:placeholder:text-gray-500",
+    error ? "border-red-400 focus:border-red-500 dark:border-red-400/70" : ok ? "border-blue-400 focus:border-blue-500 dark:border-blue-500/60" : "border-slate-200 focus:border-blue-500 dark:border-gray-700",
+  );
+
+export const btn = {
+  primary:
+    "inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-gray-900",
+  ghost:
+    "inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:text-gray-200 dark:hover:bg-gray-800",
+  soft:
+    "inline-flex items-center justify-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition-colors hover:bg-blue-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20",
+  icon: "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white",
+};
+
+export const Spin: React.FC<{ className?: string }> = ({ className = "h-4 w-4" }) => <Loader2 className={cx("animate-spin", className)} aria-hidden />;
+
+/** Label, the control, then either the error, a hint, or nothing; a tick once valid. */
+export const Field: React.FC<{
+  label: string;
+  error?: string | null;
+  hint?: React.ReactNode;
+  ok?: boolean;
+  optional?: boolean;
+  counter?: React.ReactNode;
+  className?: string;
+  children: (id: string, describedBy: string | undefined) => React.ReactNode;
+}> = ({ label, error, hint, ok, optional, counter, className, children }) => {
+  const id = useId();
+  const msgId = `${id}-msg`;
+  const m = useMotion();
+  return (
+    <div className={className}>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <label htmlFor={id} className="flex items-center gap-1.5 text-sm font-medium text-slate-800 dark:text-gray-100">
+          {label}
+          {optional && <span className="text-xs font-normal text-slate-500 dark:text-gray-400">optional</span>}
+          <AnimatePresence>
+            {ok && !error && (
+              <motion.span {...m("check")} className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-white" aria-label="Looks good">
+                <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </label>
+        {counter}
+      </div>
+      <Shake error={error}>{children(id, error || hint ? msgId : undefined)}</Shake>
+      <AnimatePresence mode="wait" initial={false}>
+        {error ? (
+          <motion.p key="e" id={msgId} role="alert" {...m("reveal")} className="mt-1.5 flex items-start gap-1 text-xs font-medium text-red-600 dark:text-red-400">
+            <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+            {error}
+          </motion.p>
+        ) : hint ? (
+          <motion.p key="h" id={msgId} {...m("reveal")} className="mt-1.5 text-xs text-slate-500 dark:text-gray-400">
+            {hint}
+          </motion.p>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+};
+
+/** "34 / 120": grey, then blue once long enough, red past the limit. */
+export const Counter: React.FC<{ value: string; min: number; max: number }> = ({ value, min, max }) => {
+  const n = value.trim().length;
+  return (
+    <span
+      aria-live="polite"
+      className={cx(
+        "text-xs tabular-nums",
+        n > max ? "font-semibold text-red-600 dark:text-red-400" : n >= min ? "text-blue-600 dark:text-blue-400" : "text-slate-400 dark:text-gray-500",
+      )}
+    >
+      {n < min && n > 0 ? `${min - n} more` : `${n} / ${max}`}
+    </span>
+  );
+};
+
+/** One-of-a-few choice as pills (radio group). */
+export function Pills<T extends string>({
+  value,
+  onChange,
+  options,
+  label,
+  error,
+  size = "md",
+}: {
+  value: T | "";
+  onChange: (v: T) => void;
+  options: Array<{ value: T; label: string; icon?: LucideIcon; disabled?: boolean; note?: string }>;
+  label: string;
+  error?: string | null;
+  size?: "sm" | "md";
+}) {
+  return (
+    <Shake error={error}>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+        {options.map((o) => {
+          const on = value === o.value;
+          const Icon = o.icon;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              disabled={o.disabled}
+              title={o.note}
+              onClick={() => onChange(o.value)}
+              className={cx(
+                "inline-flex items-center gap-1.5 rounded-full border font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+                size === "sm" ? "px-3 py-1.5 text-xs" : "px-3.5 py-2 text-sm",
+                on
+                  ? "border-blue-600 bg-blue-600 text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-blue-500/50 dark:hover:bg-blue-500/10",
+                o.disabled && "cursor-not-allowed opacity-50 hover:border-slate-200 hover:bg-white",
+              )}
+            >
+              {Icon && <Icon className="h-4 w-4" aria-hidden />}
+              {o.label}
+              {o.note && <span className={cx("text-[10px] uppercase tracking-wide", on ? "text-blue-100" : "text-slate-400")}>{o.note}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </Shake>
+  );
+}
+
+/** The frame of every public page: brand on the left (desktop) or the top (phones). */
+export const PublicFrame: React.FC<{ rail?: React.ReactNode; top?: React.ReactNode; children: React.ReactNode }> = ({ rail, top, children }) => (
+  <div className="min-h-[100dvh] bg-slate-50 text-slate-900 dark:bg-gray-950 dark:text-white lg:h-[100dvh] lg:overflow-hidden">
+    <div className="mx-auto flex min-h-[100dvh] max-w-7xl flex-col lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-6 lg:p-6 xl:grid-cols-[340px_minmax(0,1fr)]">
+      <aside className="hidden min-h-0 flex-col rounded-2xl bg-blue-600 p-6 text-white lg:flex">
+        <BrandLink light />
+        <div className="mt-8 min-h-0 flex-1">{rail}</div>
+        <div className="mt-6 flex items-center justify-between text-xs text-blue-100">
+          <span>Private: only the schools you choose see this.</span>
+        </div>
+      </aside>
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-gray-800 dark:bg-gray-950/95 lg:hidden">
+        <div className="flex items-center justify-between gap-3">
+          <BrandLink />
+          <ThemeToggle />
+        </div>
+        {top}
+      </header>
+      <main className="flex min-h-0 flex-1 flex-col">{children}</main>
+    </div>
+  </div>
+);
+
+export const BrandLink: React.FC<{ light?: boolean }> = ({ light }) => (
+  <Link to="/parents" className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 rounded-full">
+    <AmashuriMark size={36} className={cx("shrink-0", light && "rounded-[10px] ring-2 ring-white/30")} />
+    <span className="leading-tight">
+      <span className={cx("block text-[15px] font-semibold", light ? "text-white" : "text-slate-900 dark:text-white")}>Parent Help Desk</span>
+      <span className={cx("block text-xs", light ? "text-blue-100" : "text-slate-500 dark:text-gray-400")}>by Amashuri</span>
+    </span>
+  </Link>
+);
+
+/** The white card the steps live in: header, a body that fills the height, footer. */
+export const StepCard: React.FC<{ title: string; kicker?: string; aside?: React.ReactNode; footer?: React.ReactNode; children: React.ReactNode; bodyRef?: React.Ref<HTMLDivElement> }> = ({
+  title,
+  kicker,
+  aside,
+  footer,
+  children,
+  bodyRef,
+}) => (
+  <section className="flex min-h-0 flex-1 flex-col bg-white dark:bg-gray-900 lg:rounded-2xl lg:border lg:border-slate-200 lg:dark:border-gray-800">
+    <div className="flex items-start justify-between gap-3 px-4 pb-2 pt-5 sm:px-6 lg:px-8 lg:pt-7">
+      <div>
+        {kicker && <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">{kicker}</p>}
+        <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
+      </div>
+      {aside}
+    </div>
+    <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-3 sm:px-6 lg:px-8">
+      {children}
+    </div>
+    {footer && (
+      <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-gray-800 dark:bg-gray-900/95 sm:px-6 lg:static lg:rounded-b-2xl lg:px-8 lg:py-4">
+        {footer}
+      </div>
+    )}
+  </section>
+);

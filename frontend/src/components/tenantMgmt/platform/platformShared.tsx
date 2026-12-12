@@ -29,6 +29,8 @@ export const PCAP = {
   packages: "PLATFORM_PACKAGES_MANAGE",
   support: "PLATFORM_SUPPORT_ACCESS",
   audit: "PLATFORM_AUDIT_VIEW",
+  parentDesk: "PLATFORM_PARENT_DESK_VIEW",
+  parentDeskManage: "PLATFORM_PARENT_DESK_MANAGE",
 } as const;
 export type PCapName = keyof typeof PCAP;
 

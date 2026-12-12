@@ -8,6 +8,7 @@ import React, {
   useState,
 } from "react";
 import { notificationApi, type AppNotification } from "../api/notifications";
+import { browserAlert } from "../utils/browserAlerts";
 import { useUser } from "./UserContext";
 import { useToast } from "./ToastContext";
 
@@ -43,6 +44,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   // Highest notification_id seen so far, so a poll that finds newer ones can
   // toast just those instead of re-toasting everything on every refresh.
   const seenMaxIdRef = useRef<number>(-1);
+  // A row about the same subject is refreshed in place (same id, newer created_at, unread
+  // again: "Parent replied" on a case you already had): the newest time seen catches those.
+  const seenAtRef = useRef<number>(0);
   const isFirstLoadRef = useRef(true);
 
   const refresh = useCallback(async () => {
@@ -68,14 +72,18 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       } else {
         const freshlyArrived = items.filter(
           (n) =>
-            n.notification.notification_id > seenMaxIdRef.current &&
-            !n.notification.read_at,
+            !n.notification.read_at &&
+            (n.notification.notification_id > seenMaxIdRef.current ||
+              Date.parse(n.notification.created_at) > seenAtRef.current),
         );
         for (const n of freshlyArrived.slice(0, 3)) {
           showToast(n.notification.title, "info");
+          void browserAlert(n.notification);
         }
       }
       if (newestId > seenMaxIdRef.current) seenMaxIdRef.current = newestId;
+      const newestAt = items.reduce((max, n) => Math.max(max, Date.parse(n.notification.created_at) || 0), 0);
+      if (newestAt > seenAtRef.current) seenAtRef.current = newestAt;
     } catch (error) {
       console.error("Failed to load notifications:", error);
     } finally {
@@ -89,6 +97,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
       setNotifications([]);
       setUnreadCount(0);
       seenMaxIdRef.current = -1;
+      seenAtRef.current = 0;
       isFirstLoadRef.current = true;
       if (pollRef.current) clearInterval(pollRef.current);
       return;

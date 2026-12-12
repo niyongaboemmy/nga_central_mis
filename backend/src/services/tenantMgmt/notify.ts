@@ -24,7 +24,13 @@ export type PlatformEventKey =
   | "billing.digest"
   | "limit.digest"
   | "tenancy.strict_on"
-  | "tenancy.fallback_alert";
+  | "tenancy.fallback_alert"
+  // Parent Help Desk (services/parentDesk/notify.ts)
+  | "parent_case.submitted"
+  | "parent_case.urgent"
+  | "parent_case.escalated"
+  | "parent_case.amashuri"
+  | "parent_case.overdue";
 
 /** Primary-tenant users who hold one of `caps` through an ACTIVE grant (any scope). */
 export async function platformStaffWith(caps: string[]): Promise<number[]> {
@@ -73,7 +79,7 @@ export async function notifyPlatformStaff(input: {
   title: string;
   body?: string;
   link: string;
-  subjectType: "platform_application" | "platform_invoice" | "platform_payment" | "tenant";
+  subjectType: "platform_application" | "platform_invoice" | "platform_payment" | "tenant" | "parent_case";
   subjectId: number;
   email?: boolean;
 }): Promise<number> {

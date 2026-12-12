@@ -58,6 +58,7 @@ import platformRoutes from "./routes/platform";
 import tenantBrandingRoutes from "./routes/tenantBranding";
 import onboardingRoutes, { publicPackagesRouter } from "./routes/onboarding";
 import platformConsoleRoutes from "./routes/platformConsole";
+import { platformParentDeskRouter, publicParentDeskRouter, schoolParentDeskRouter } from "./routes/parentDesk";
 import platformTenantRoutes from "./routes/platformTenants";
 import tenantAccountRoutes from "./routes/tenantAccount";
 import { installExpressTenantBinding, tenantMiddleware } from "./tenancy/express";
@@ -243,6 +244,10 @@ app.use("/platform", platformRoutes);
 // self-registration, the applicant tracker, the primary console, the school's own account.
 app.use("/packages", publicPackagesRouter);
 app.use("/onboarding", onboardingRoutes);
+// Parent Help Desk (PARENT_HELP_DESK_PLAN.md): public on amashuri.com, school inbox, platform console.
+app.use("/parent-desk", publicParentDeskRouter());
+app.use("/school/parent-desk", schoolParentDeskRouter());
+app.use("/platform/parent-desk", platformParentDeskRouter());
 app.use("/platform", platformConsoleRoutes);
 app.use("/platform", platformTenantRoutes);
 app.use("/tenant", tenantBrandingRoutes); // public branding (MIS-S10)
