@@ -152,11 +152,11 @@ export function Pills<T extends string>({
 }
 
 /** The frame of every public page: brand on the left (desktop) or the top (phones). */
-export const PublicFrame: React.FC<{ rail?: React.ReactNode; top?: React.ReactNode; children: React.ReactNode }> = ({ rail, top, children }) => {
+export const PublicFrame: React.FC<{ rail?: React.ReactNode; top?: React.ReactNode; children: React.ReactNode; wide?: boolean }> = ({ rail, top, children, wide }) => {
   const { t } = useDeskText();
   return (
   <div className="min-h-[100dvh] bg-slate-50 text-slate-900 dark:bg-gray-950 dark:text-white lg:h-[100dvh] lg:overflow-hidden">
-    <div className="mx-auto flex min-h-[100dvh] max-w-7xl flex-col lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-6 lg:p-6 xl:grid-cols-[340px_minmax(0,1fr)]">
+    <div className={cx("mx-auto flex min-h-[100dvh] flex-col", wide ? "max-w-[1760px]" : "max-w-7xl", " lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-6 lg:p-6 xl:grid-cols-[340px_minmax(0,1fr)]")}>
       {/* A light rail: the form stays the strongest thing on the page. */}
       <aside className="hidden min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white lg:flex">
         <div className="flex items-center justify-between gap-2">
