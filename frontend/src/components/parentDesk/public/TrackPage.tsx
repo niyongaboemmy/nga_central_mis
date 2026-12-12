@@ -125,6 +125,7 @@ const TrackView: React.FC = () => {
   if (cases && unlocked)
     return (
       <PublicFrame
+        wide
         rail={
           <div className="flex h-full flex-col gap-8">
             {cases.length > 1 ? <CaseRail cases={cases} active={active} setActive={setActive} /> : rail}
@@ -435,10 +436,11 @@ const CasesView: React.FC<{
             ? t.dueBy(when(c.dueAt))
             : t.soonReply;
 
+  // One label column and one value column, so every row lines up whatever wraps.
   const detail = (label: string, value: React.ReactNode) => (
-    <div className="min-w-0">
-      <dt className="text-xs font-medium text-slate-500 dark:text-gray-400">{label}</dt>
-      <dd className="mt-0.5 break-words text-sm font-medium text-slate-900 dark:text-gray-100">{value}</dd>
+    <div className="flex items-baseline gap-4 py-2.5 first:pt-0 last:pb-0">
+      <dt className="w-24 shrink-0 text-xs font-medium text-slate-500 dark:text-gray-400 sm:w-28">{label}</dt>
+      <dd className="min-w-0 flex-1 break-words text-sm font-medium text-slate-900 dark:text-gray-100">{value}</dd>
     </div>
   );
 
@@ -528,7 +530,7 @@ const CasesView: React.FC<{
       </header>
 
       {/* Body: details on the left, the conversation on the right (one column on phones). */}
-      <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="space-y-4 px-4 py-5 sm:px-6 lg:min-h-0 lg:overflow-y-auto lg:border-r lg:border-slate-100 lg:px-8 lg:dark:border-gray-800">
           <p
             role="status"
@@ -549,25 +551,24 @@ const CasesView: React.FC<{
 
           <div className="rounded-2xl border border-slate-200 p-4 dark:border-gray-800 sm:p-5">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white">{t.yourConcern}</h2>
-            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+            <dl className="mt-3 divide-y divide-slate-100 dark:divide-gray-800">
+              {detail(t.schoolLabel, c.school.name)}
               {detail(t.topicLabel, topic)}
+              {!!c.students?.length &&
+                detail(
+                  t.childrenLabel,
+                  <ul className="-my-0.5 flex flex-wrap gap-1.5">
+                    {c.students.map((n) => (
+                      <li key={n} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-medium text-slate-800 dark:bg-gray-800 dark:text-gray-100">
+                        <UserRound className="h-3.5 w-3.5 text-slate-500 dark:text-gray-400" aria-hidden />
+                        {n}
+                      </li>
+                    ))}
+                  </ul>,
+                )}
               {detail(t.sentLabel, when(c.createdAt))}
-              {detail(t.schoolLabel, <span title={c.school.name}>{c.school.name}</span>)}
               {detail(t.reference, <span className="font-mono">{c.reference}</span>)}
             </dl>
-            {!!c.students?.length && (
-              <div className="mt-4">
-                <p className="text-xs font-medium text-slate-500 dark:text-gray-400">{t.childrenLabel}</p>
-                <ul className="mt-1.5 flex flex-wrap gap-1.5">
-                  {c.students.map((n) => (
-                    <li key={n} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-sm font-medium text-slate-800 dark:bg-gray-800 dark:text-gray-100">
-                      <UserRound className="h-3.5 w-3.5 text-slate-500 dark:text-gray-400" aria-hidden />
-                      {n}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
             {!!c.description && (
               <div className="mt-4 border-t border-slate-100 pt-4 dark:border-gray-800">
                 <p className="mb-1.5 text-xs font-medium text-slate-500 dark:text-gray-400">{t.what}</p>
@@ -594,12 +595,7 @@ const CasesView: React.FC<{
             </h2>
           </div>
           <div className="min-h-[12rem] flex-1 px-4 py-4 sm:px-6 lg:min-h-0 lg:overflow-y-auto lg:px-8" aria-live="polite">
-            {c.events.length === 0 ? (
-              <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center text-sm text-slate-500 dark:text-gray-400">
-                <MessagesSquare className="h-8 w-8 text-slate-300 dark:text-gray-600" aria-hidden />
-                {t.noMessages}
-              </div>
-            ) : (
+            {c.events.length > 0 && (
               <ol className="space-y-3">
                 <AnimatePresence initial={false}>
                   {c.events.map((e) => {
@@ -633,6 +629,12 @@ const CasesView: React.FC<{
                   })}
                 </AnimatePresence>
               </ol>
+            )}
+            {messages === 0 && (
+              <div className="mt-4 flex items-start gap-3 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600 dark:bg-gray-800/60 dark:text-gray-300">
+                <MessagesSquare className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden />
+                {t.noMessages}
+              </div>
             )}
             <div ref={listEnd} />
           </div>
