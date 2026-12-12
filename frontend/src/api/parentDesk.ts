@@ -96,6 +96,10 @@ export interface ParentCaseView {
   category: string;
   categoryKey?: string;
   subject: string;
+  /** What the parent wrote, and the children named on this case. */
+  description?: string;
+  students?: string[];
+  urgent?: boolean;
   status: CaseStatus;
   statusLabel: string;
   createdAt: string;

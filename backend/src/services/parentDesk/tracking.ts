@@ -7,7 +7,7 @@ import crypto from "crypto";
 import logger from "../../utils/logger";
 import { AUTO_CLOSE_DAYS, categoryOf, LIMITS, PARENT_STATUS_LABEL, TRACK_LOCK_MINUTES, TRACK_MAX_ATTEMPTS } from "./constants";
 import { cleanText, ParentDeskError } from "./validate";
-import { addEvent, CaseRow, casesOfSubmission, codeHash, eventsOf, exec, rows, utc } from "./store";
+import { addEvent, CaseRow, casesOfSubmission, codeHash, eventsOf, exec, rows, studentsOf, utc } from "./store";
 import { schoolName, listSchools } from "./directory";
 import { listTenants } from "../../tenancy/registry";
 import { notifyCentral, notifySchool } from "./notify";
@@ -46,6 +46,7 @@ export const parentCanReply = (c: CaseRow) => c.status === "AWAITING_PARENT" || 
 
 export async function parentView(submissionId: number) {
   const cases = await casesOfSubmission(submissionId);
+  const kids = await studentsOf(cases.map((c) => c.case_id));
   const tenants = await listTenants();
   const schools = await listSchools().catch(() => []);
   return {
@@ -62,6 +63,10 @@ export async function parentView(submissionId: number) {
           category: categoryOf(c.category)?.label ?? c.category,
           categoryKey: c.category,
           subject: c.subject,
+          // The parent's own words and children, so the tracking page can show what was sent.
+          description: c.anonymised_at ? "" : c.description,
+          students: c.anonymised_at ? [] : (kids.get(c.case_id) ?? []).map((k) => k.student_name),
+          urgent: c.priority === "URGENT",
           status: c.status,
           statusLabel: PARENT_STATUS_LABEL[c.status],
           createdAt: c.created_at,
