@@ -132,7 +132,7 @@ const TrackView: React.FC = () => {
   return (
     <PublicFrame rail={rail}>
       <StepCard title={forgot ? t.forgotTitle : t.trackTitle} kicker={t.desk}>
-        <div className="mx-auto w-full max-w-md pt-2 lg:pt-8">
+        <div className="w-full max-w-md pt-2">
           {busy && unlocked ? (
             <div role="status" className="flex items-center gap-2 text-sm text-slate-600">
               <Spin /> {t.opening}
