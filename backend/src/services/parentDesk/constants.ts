@@ -65,7 +65,7 @@ export const LIMITS = {
   subjectMin: 5,
   subjectMax: 120,
   descriptionMin: 20,
-  descriptionMax: 2000,
+  descriptionMax: 100_000,
   studentNameMin: 3,
   studentNameMax: 80,
   maxStudents: 8,

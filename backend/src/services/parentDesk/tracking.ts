@@ -60,6 +60,7 @@ export async function parentView(submissionId: number) {
           school: { name, logoUrl: school?.logoUrl ?? null },
           handledBy: c.route,
           category: categoryOf(c.category)?.label ?? c.category,
+          categoryKey: c.category,
           subject: c.subject,
           status: c.status,
           statusLabel: PARENT_STATUS_LABEL[c.status],
@@ -75,6 +76,8 @@ export async function parentView(submissionId: number) {
             at: e.created_at,
             by: e.actor_kind === "PARENT" ? "You" : e.actor_kind === "PLATFORM" ? "Amashuri support" : e.actor_kind === "SYSTEM" ? "Amashuri" : name,
             status: e.to_status ? PARENT_STATUS_LABEL[e.to_status as keyof typeof PARENT_STATUS_LABEL] ?? null : null,
+            statusCode: e.to_status ?? null,
+            actor: e.actor_kind,
             text: e.body,
           })),
         };

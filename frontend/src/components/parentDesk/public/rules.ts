@@ -5,8 +5,10 @@
  * Phones: the parent picks a country and the number must be a valid MOBILE number for it
  * (libphonenumber "mobile" metadata), because replies also go by SMS (owner decision D2).
  */
-import { AsYouType, getCountries, getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js/mobile";
+import { AsYouType, getCountries, getCountryCallingCode, getExampleNumber, parsePhoneNumberFromString, validatePhoneNumberLength, type CountryCode } from "libphonenumber-js/mobile";
+import examples from "libphonenumber-js/mobile/examples";
 import type { DeskLimits } from "../../../api/parentDesk";
+import { RULES_EN, type RuleText } from "./i18n";
 
 export const DEFAULT_LIMITS: DeskLimits = {
   nameMin: 3,
@@ -14,7 +16,7 @@ export const DEFAULT_LIMITS: DeskLimits = {
   subjectMin: 5,
   subjectMax: 120,
   descriptionMin: 20,
-  descriptionMax: 2000,
+  descriptionMax: 100_000,
   studentNameMin: 3,
   studentNameMax: 80,
   maxStudents: 8,
@@ -33,21 +35,21 @@ const DISPOSABLE = new Set([
   "trashmail.com", "sharklasers.com", "getnada.com", "dispostable.com", "maildrop.cc", "throwawaymail.com",
 ]);
 
-export function checkName(v: string, min: number, max: number, twoWords: boolean): string | null {
+export function checkName(v: string, min: number, max: number, twoWords: boolean, m: RuleText = RULES_EN): string | null {
   const s = cleanLine(v);
-  if (!s) return twoWords ? "Your name is needed." : "Write the child's name.";
-  if (s.length < min) return `At least ${min} characters.`;
-  if (s.length > max) return `At most ${max} characters.`;
-  if (!NAME_RE.test(s)) return "Letters only, with spaces, hyphens or apostrophes.";
-  if (twoWords && s.split(" ").filter((w) => w.replace(/[.'’-]/g, "").length > 0).length < 2) return "Write the first and last name.";
+  if (!s) return twoWords ? m.nameNeeded : m.childNameNeeded;
+  if (s.length < min) return m.atLeast(min);
+  if (s.length > max) return m.atMost(max);
+  if (!NAME_RE.test(s)) return m.lettersOnly;
+  if (twoWords && s.split(" ").filter((w) => w.replace(/[.'’-]/g, "").length > 0).length < 2) return m.firstAndLast;
   return null;
 }
 
-export function checkEmail(v: string): string | null {
+export function checkEmail(v: string, m: RuleText = RULES_EN): string | null {
   const e = cleanLine(v).toLowerCase();
-  if (!e) return "Your e-mail is needed: the school replies there.";
-  if (e.length > 190 || !EMAIL_RE.test(e)) return "This e-mail address doesn't look right.";
-  if (DISPOSABLE.has(e.split("@")[1])) return "Please use an e-mail address you keep.";
+  if (!e) return m.emailNeeded;
+  if (e.length > 190 || !EMAIL_RE.test(e)) return m.emailWrong;
+  if (DISPOSABLE.has(e.split("@")[1])) return m.emailKeep;
   return null;
 }
 
@@ -88,9 +90,10 @@ export interface CountryOption {
   flag: string;
 }
 
-let countryCache: CountryOption[] | null = null;
+const countryCache = new Map<string, CountryOption[]>();
 export function countryOptions(locale = "en"): CountryOption[] {
-  if (countryCache) return countryCache;
+  const cached = countryCache.get(locale);
+  if (cached) return cached;
   let names: Intl.DisplayNames | null = null;
   try {
     names = new Intl.DisplayNames([locale], { type: "region" });
@@ -100,12 +103,69 @@ export function countryOptions(locale = "en"): CountryOption[] {
   const all = getCountries().map((code) => ({ code, name: names?.of(code) ?? code, dial: `+${getCountryCallingCode(code)}`, flag: flagOf(code) }));
   const near = NEAR_COUNTRIES.map((c) => all.find((x) => x.code === c)!).filter(Boolean);
   const rest = all.filter((x) => !NEAR_COUNTRIES.includes(x.code)).sort((a, b) => a.name.localeCompare(b.name));
-  countryCache = [...near, ...rest];
-  return countryCache;
+  const list = [...near, ...rest];
+  countryCache.set(locale, list);
+  return list;
 }
 
-/** Formats as the parent types, in the country's own style ("0788 123 456"). */
-export const formatPhone = (raw: string, country: CountryCode) => new AsYouType(country).input(raw);
+/**
+ * The number field holds only what comes AFTER the country code ("788 123 456" for
+ * +250): the code is shown in the country button and added when the number is sent.
+ * Whatever the parent types or pastes -- "0788 123 456", "250788123456", "+250 788…" --
+ * becomes those national digits; the trunk "0" is dropped where the country has one.
+ */
+export const dialOf = (country: CountryCode) => getCountryCallingCode(country);
+
+/** A sample mobile number of the country (libphonenumber's own examples). */
+const exampleOf = (country: CountryCode) => {
+  try {
+    return getExampleNumber(country, examples) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+/** How many digits follow the code for a mobile of this country (from the example). */
+export function expectedDigits(country: CountryCode): number | null {
+  return exampleOf(country)?.nationalNumber.length ?? null;
+}
+
+/** Where the country's own numbers keep a leading 0 (Côte d'Ivoire, Italy…), it is not a trunk prefix. */
+const keepsZero = (country: CountryCode) => !!exampleOf(country)?.nationalNumber.startsWith("0");
+
+/** The national digits only, from anything typed or pasted. */
+export function nationalDigits(raw: string, country: CountryCode): string {
+  const dial = dialOf(country);
+  let d = String(raw ?? "").replace(/\D/g, "");
+  const typedPlus = String(raw ?? "").trim().startsWith("+") || String(raw ?? "").trim().startsWith("00");
+  if (String(raw ?? "").trim().startsWith("00")) d = d.slice(2);
+  const want = expectedDigits(country);
+  // "+250 788…" or "250788123456" pasted: drop the code.
+  if (d.startsWith(dial) && (typedPlus || (want !== null && d.length >= dial.length + want))) d = d.slice(dial.length);
+  if (!keepsZero(country)) d = d.replace(/^0+/, "");
+  return d;
+}
+
+/** Digits the country never allows are cut off as they are typed. */
+export function clampDigits(digits: string, country: CountryCode): string {
+  let d = digits;
+  while (d.length > 1 && validatePhoneNumberLength(`+${dialOf(country)}${d}`) === "TOO_LONG") d = d.slice(0, -1);
+  return d;
+}
+
+/** "788123456" -> "788 123 456" (the country's international grouping, without the code). */
+export function formatNational(digits: string, country: CountryCode): string {
+  if (!digits) return "";
+  const dial = dialOf(country);
+  const out = new AsYouType().input(`+${dial}${digits}`);
+  return out.replace(new RegExp(`^\\+${dial}\\s?`), "").trim() || digits;
+}
+
+/** Formats as the parent types: national digits only, grouped, never longer than the country allows. */
+export const formatPhone = (raw: string, country: CountryCode) => formatNational(clampDigits(nationalDigits(raw, country), country), country);
+
+/** "+250788123456" for the server. */
+export const e164Of = (raw: string, country: CountryCode) => `+${dialOf(country)}${nationalDigits(raw, country)}`;
 
 /**
  * A number typed with its own +code ("+254 712…") picks its country by itself; returns the
@@ -119,25 +179,67 @@ export function countryFromNumber(raw: string, current: CountryCode): CountryCod
   return c && c !== current ? c : null;
 }
 
-export function checkPhone(raw: string, country: CountryCode): { error: string | null; e164: string | null } {
-  if (!country) return { error: "Pick the phone's country.", e164: null };
-  if (!raw.trim()) return { error: "Your phone number is needed.", e164: null };
-  const p = parsePhoneNumberFromString(raw, country);
-  if (!p || !p.isValid()) return { error: "This isn't a valid mobile number for the country you picked.", e164: null };
-  if (p.country && p.country !== country) return { error: "This number belongs to another country. Pick that country.", e164: null };
-  return { error: null, e164: p.number };
+/** First digits every valid mobile of the country starts with, from libphonenumber's own check: "7" for Rwanda. */
+function mobileStarts(country: CountryCode, length: number): string[] {
+  const out: string[] = [];
+  for (let first = 1; first <= 9; first++) {
+    for (let fill = 0; fill <= 9; fill++) {
+      const probe = `${first}${String(fill).repeat(length - 1)}`;
+      const p = parsePhoneNumberFromString(`+${dialOf(country)}${probe}`);
+      if (p?.isValid() && p.country === country) {
+        out.push(String(first));
+        break;
+      }
+    }
+  }
+  return out;
 }
+
+export function checkPhone(raw: string, country: CountryCode, m: RuleText = RULES_EN, countryName: string = country): { error: string | null; e164: string | null } {
+  if (!country) return { error: m.pickCountry, e164: null };
+  // "+254 712…" typed while another country is picked.
+  const typed = String(raw ?? "").trim();
+  if (typed.startsWith("+") && !typed.replace(/\D/g, "").startsWith(dialOf(country))) {
+    const other = parsePhoneNumberFromString(typed);
+    return { error: other?.isValid() ? m.phoneOtherCountry : m.phoneInvalid(countryName), e164: null };
+  }
+  const d = nationalDigits(raw, country);
+  if (!d) return { error: m.phoneNeeded, e164: null };
+  const want = expectedDigits(country);
+  const full = `+${dialOf(country)}${d}`;
+  const p = parsePhoneNumberFromString(full);
+  if (p?.isValid()) {
+    if (p.country && p.country !== country) return { error: m.phoneOtherCountry, e164: null };
+    return { error: null, e164: p.number };
+  }
+  const len = validatePhoneNumberLength(full);
+  if (want && (len === "TOO_SHORT" || d.length < want)) return { error: m.phoneTooShort(countryName, want), e164: null };
+  if (want && (len === "TOO_LONG" || d.length > want)) return { error: m.phoneTooLong(countryName, want), e164: null };
+  if (want) {
+    const starts = mobileStarts(country, want);
+    if (starts.length && !starts.includes(d[0])) return { error: m.phoneStartsWith(countryName, starts.join(", ")), e164: null };
+  }
+  return { error: m.phoneInvalid(countryName), e164: null };
+}
+
+/** Is the number long enough to judge? (errors show while typing only from then on) */
+export const phoneComplete = (raw: string, country: CountryCode) => {
+  const want = expectedDigits(country);
+  return want !== null && nationalDigits(raw, country).length >= want;
+};
 
 /** "+250 788 123 456" for the review step (the typed value when it doesn't parse). */
 export function internationalPhone(raw: string, country: CountryCode): string {
-  const p = parsePhoneNumberFromString(raw, country);
+  const p = parsePhoneNumberFromString(e164Of(raw, country));
   return p?.isValid() ? p.formatInternational() : raw;
 }
 
-/** A sample local number for the placeholder ("0788 123 456" for Rwanda). */
+/** A sample number after the code for the placeholder ("788 123 456" for Rwanda). */
 export function phoneExample(country: CountryCode): string {
-  const samples: Partial<Record<CountryCode, string>> = { RW: "0788 123 456", UG: "0772 123456", KE: "0712 345678", TZ: "0712 345 678", BI: "79 12 34 56", CD: "0991 234 567" };
-  return samples[country] ?? "Mobile number";
+  const samples: Partial<Record<CountryCode, string>> = { RW: "788 123 456" };
+  if (samples[country]) return samples[country]!;
+  const ex = exampleOf(country);
+  return ex ? formatNational(ex.nationalNumber, country) : "";
 }
 
 /**
@@ -168,19 +270,19 @@ export function looksLikeSpam(text: string): boolean {
   return text.length >= 40 && letters / text.length < 0.4;
 }
 
-export function checkSubject(v: string, l: DeskLimits): string | null {
+export function checkSubject(v: string, l: DeskLimits, m: RuleText = RULES_EN): string | null {
   const s = cleanLine(v);
-  if (!s) return "Give it a short title.";
-  if (s.length < l.subjectMin) return `At least ${l.subjectMin} characters.`;
-  if (s.length > l.subjectMax) return `At most ${l.subjectMax} characters.`;
+  if (!s) return m.titleNeeded;
+  if (s.length < l.subjectMin) return m.atLeast(l.subjectMin);
+  if (s.length > l.subjectMax) return m.atMost(l.subjectMax);
   return null;
 }
 
-export function checkDescription(v: string, l: DeskLimits): string | null {
+export function checkDescription(v: string, l: DeskLimits, m: RuleText = RULES_EN): string | null {
   const s = v.trim();
-  if (!s) return "Describe what happened.";
-  if (s.length < l.descriptionMin) return `Tell a little more: at least ${l.descriptionMin} characters.`;
-  if (s.length > l.descriptionMax) return `At most ${l.descriptionMax} characters.`;
-  if (looksLikeSpam(s)) return "Please describe the problem in your own words (no links).";
+  if (!s) return m.describe;
+  if (s.length < l.descriptionMin) return m.tellMore(l.descriptionMin);
+  if (s.length > l.descriptionMax) return m.atMost(l.descriptionMax);
+  if (looksLikeSpam(s)) return m.ownWords;
   return null;
 }

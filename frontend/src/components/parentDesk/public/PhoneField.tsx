@@ -1,15 +1,17 @@
 /**
  * Country + mobile number. The country decides what a valid number is (international
- * parents welcome); the number formats in that country's style as it is typed, and a number
- * typed with its own +code switches the country by itself.
+ * parents welcome). The field holds only the digits after the country code ("788 123 456"
+ * after +250): a leading 0 or a pasted code is dropped, extra digits are refused, and a
+ * number typed with its own +code switches the country by itself.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, Search } from "lucide-react";
 import type { CountryCode } from "libphonenumber-js/mobile";
 import { useMotion } from "../../../design/motion";
-import { countryFromNumber, countryOptions, formatPhone, phoneExample, NEAR_COUNTRIES } from "./rules";
+import { countryFromNumber, countryOptions, dialOf, formatPhone, phoneExample, NEAR_COUNTRIES } from "./rules";
 import { cx } from "./ui";
+import { useDeskText } from "./i18n";
 
 const PhoneField: React.FC<{
   id: string;
@@ -24,7 +26,8 @@ const PhoneField: React.FC<{
   onSwitched?: (c: CountryCode) => void;
 }> = ({ id, describedBy, country, value, error, ok, onCountry, onChange, onBlur, onSwitched }) => {
   const m = useMotion();
-  const all = useMemo(() => countryOptions(), []);
+  const { lang, t } = useDeskText();
+  const all = useMemo(() => countryOptions(lang), [lang]);
   const current = all.find((c) => c.code === country) ?? all[0];
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -54,7 +57,7 @@ const PhoneField: React.FC<{
     setOpen(false);
     setQ("");
     // Keep what was typed, reformatted for the new country.
-    if (value) onChange(formatPhone(value.replace(/[^\d+]/g, ""), c));
+    if (value) onChange(formatPhone(value, c));
     window.setTimeout(() => numberRef.current?.focus(), 0);
   };
 
@@ -73,8 +76,15 @@ const PhoneField: React.FC<{
       onChange(formatPhone(raw, switched));
       return;
     }
-    // Deleting through a formatting character: let the raw value through.
-    onChange(raw.length < value.length ? raw : formatPhone(raw, country));
+    // A "+code" still being typed stays as typed until it names a country.
+    if (raw.trim().startsWith("+") && !raw.replace(/\D/g, "").startsWith(dialOf(country))) {
+      onChange(raw.replace(/[^\d+ ]/g, "").slice(0, 8));
+      return;
+    }
+    // Backspace over a space removes the digit before it, not just the space.
+    const digits = (v: string) => v.replace(/\D/g, "");
+    if (raw.length < value.length && digits(raw) === digits(value)) raw = digits(raw).slice(0, -1);
+    onChange(formatPhone(raw, country));
   };
 
   return (
@@ -85,7 +95,7 @@ const PhoneField: React.FC<{
           aria-haspopup="listbox"
           aria-expanded={open}
           aria-controls={listId}
-          aria-label={`Phone country: ${current.name} ${current.dial}`}
+          aria-label={t.phoneCountry(current.name, current.dial)}
           onClick={() => setOpen((o) => !o)}
           className="flex shrink-0 items-center gap-1.5 border-r border-slate-200 bg-slate-50 px-3 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:bg-blue-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
         >
@@ -101,6 +111,7 @@ const PhoneField: React.FC<{
           type="tel"
           inputMode="tel"
           autoComplete="tel-national"
+          enterKeyHint="next"
           aria-invalid={!!error}
           aria-describedby={describedBy}
           placeholder={phoneExample(country)}
@@ -120,14 +131,14 @@ const PhoneField: React.FC<{
                 value={q}
                 onChange={(e) => (setQ(e.target.value), setHi(0))}
                 onKeyDown={onKey}
-                placeholder="Search country or code"
-                aria-label="Search country or dialling code"
+                placeholder={t.searchCountry}
+                aria-label={t.searchCountry}
                 aria-controls={listId}
                 aria-activedescendant={shown[hi] ? `${listId}-${shown[hi].code}` : undefined}
                 className="w-full bg-transparent py-1 text-sm focus:outline-none dark:text-white"
               />
             </div>
-            <ul id={listId} role="listbox" aria-label="Countries" className="max-h-60 overflow-y-auto py-1">
+            <ul id={listId} role="listbox" aria-label={t.searchCountry} className="max-h-60 overflow-y-auto py-1">
               {shown.map((c, i) => (
                 <React.Fragment key={c.code}>
                   {!q && i === NEAR_COUNTRIES.length && <li role="separator" className="my-1 border-t border-slate-100 dark:border-gray-800" />}
@@ -151,7 +162,7 @@ const PhoneField: React.FC<{
                   </li>
                 </React.Fragment>
               ))}
-              {!shown.length && <li className="px-3 py-4 text-center text-sm text-slate-500">No country matches “{q}”.</li>}
+              {!shown.length && <li className="px-3 py-4 text-center text-sm text-slate-500">{t.noCountry(q)}</li>}
             </ul>
           </motion.div>
         )}

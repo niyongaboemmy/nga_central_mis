@@ -14,6 +14,7 @@ import { openTenantBySlug, schoolName } from "./directory";
 import { addEvent, CaseRow, casesOfSubmission, codeHash, exec, rows, settingsFor, sha256, tx, utc } from "./store";
 import { deliverToParent, parentEmailHtml, sendParentEmail, smsAvailableFor, trackUrl } from "./channels";
 import { notifyCentral, notifySchool } from "./notify";
+import { parentText } from "./parentText";
 
 /** Weekend days in Kigali don't count towards a normal response target. */
 export function dueAt(from: Date, hours: number, urgent: boolean): Date {
@@ -38,6 +39,8 @@ const DAILY_PER_CONTACT = 3;
 
 export interface SubmitResult {
   accessCode: string;
+  /** The confirmation e-mail: sent, or not (the parent then keeps the code from the screen). */
+  receipt: { emailed: boolean; to: string };
   cases: Array<{ reference: string; school: { slug: string; name: string }; students: string[]; priority: Priority; dueAt: string; handledBy: "SCHOOL" | "AMASHURI" }>;
 }
 
@@ -117,10 +120,17 @@ export async function submit(body: any, meta: { ip?: string | null } = {}): Prom
   for (const c of cases) names.set(c.case_id, await schoolName(c.tenant_id));
   const kidsBy = (c: CaseRow) => input.students.filter((k) => k.school === tenants.find((t) => t.tid === c.tenant_id)?.slug).map((k) => k.name);
 
-  void afterSubmit(cases, names, code, input, cat.priority).catch((err) => logger.error("[parentDesk] after-submit failed", { err, submissionId }));
+  // The parent waits for the confirmation e-mail (bounded) so the screen can say it went;
+  // the staff notices run behind.
+  const emailed = await Promise.race([
+    sendAck(cases, names, code, input, cat.priority).catch((err) => (logger.error("[parentDesk] confirmation e-mail failed", { err, submissionId }), false)),
+    new Promise<boolean>((done) => setTimeout(() => done(false), ACK_WAIT_MS).unref?.()),
+  ]);
+  void notifyStaff(cases, names, cat.priority).catch((err) => logger.error("[parentDesk] staff notices failed", { err, submissionId }));
 
   return {
     accessCode: code,
+    receipt: { emailed, to: input.email },
     cases: cases.map((c) => ({
       reference: c.reference,
       school: { slug: tenants.find((t) => t.tid === c.tenant_id)?.slug ?? "", name: names.get(c.case_id) ?? "" },
@@ -132,26 +142,42 @@ export async function submit(body: any, meta: { ip?: string | null } = {}): Prom
   };
 }
 
-async function afterSubmit(cases: CaseRow[], names: Map<number, string>, code: string, input: SubmissionInput, priority: Priority) {
-  const urgent = priority === "URGENT";
-  // 1) One acknowledgement e-mail for the whole submission (+ SMS per case when enabled).
+/** How long the form waits for the confirmation e-mail before answering anyway. */
+const ACK_WAIT_MS = 12_000;
+
+/** One confirmation e-mail for the whole submission (+ SMS per case when enabled), in the parent's language. */
+async function sendAck(cases: CaseRow[], names: Map<number, string>, code: string, input: SubmissionInput, priority: Priority): Promise<boolean> {
+  const t = parentText(input.language);
   const lines = cases.map((c) => `• ${names.get(c.case_id)} — ${c.reference}`).join("\n");
-  const text =
-    `Thank you, ${input.parentName.split(" ")[0]}. We received your concern "${input.subject}".\n\n` +
-    `${cases.length > 1 ? "It was sent as one case to each school:" : "Your case:"}\n${lines}\n\n` +
-    `Your access code: ${code}\nKeep it: with a reference and this code you can follow ${cases.length > 1 ? "every case" : "your case"} and reply on the tracking page.\n\n` +
-    (urgent ? "Because it is about a child's safety, the school's safeguarding team was told at once. If a child is in danger now, call 116 (Rwanda child helpline) or 112." : "The school aims to reply within 2 school days.");
-  const html = parentEmailHtml({ schoolName: cases.length > 1 ? "Your schools" : (names.get(cases[0].case_id) ?? ""), heading: "We received your concern", text, reference: cases[0].reference });
-  const subject = `Received: ${input.subject} (${cases.map((c) => c.reference).join(", ")})`;
+  const text = t.ack({
+    firstName: input.parentName.split(" ")[0],
+    subject: input.subject,
+    lines,
+    code,
+    many: cases.length > 1,
+    urgent: priority === "URGENT",
+    amashuri: cases.every((c) => c.route === "AMASHURI"),
+  });
+  const html = parentEmailHtml({ schoolName: cases.length > 1 ? t.yourSchools : (names.get(cases[0].case_id) ?? ""), heading: t.ackHeading, text, reference: cases[0].reference, lang: input.language });
+  const subject = t.ackSubject(input.subject, cases.map((c) => c.reference).join(", "));
   const first = cases[0];
   // The e-mail goes once; it is recorded against the first case. SMS (when on) per case.
-  await deliverToParent(first, { kind: "ACK", subject, html, schoolName: names.get(first.case_id) ?? "", linkToken: await tokenOf(first.case_id) });
+  const out = await deliverToParent(first, { kind: "ACK", subject, html, schoolName: names.get(first.case_id) ?? "", linkToken: await tokenOf(first.case_id) });
   for (const c of cases.slice(1)) {
     // Record the acknowledgement for the other cases without a second e-mail.
-    await exec("INSERT INTO ParentCaseDelivery (case_id, channel, kind, status, provider, created_at, updated_at) VALUES (?, 'EMAIL', 'ACK', 'SENT', 'smtp:shared', ?, ?)", [c.case_id, utc(), utc()]);
+    await exec("INSERT INTO ParentCaseDelivery (case_id, channel, kind, status, provider, created_at, updated_at) VALUES (?, 'EMAIL', 'ACK', ?, 'smtp:shared', ?, ?)", [
+      c.case_id,
+      out.email ? "SENT" : "FAILED",
+      utc(),
+      utc(),
+    ]);
   }
+  return out.email;
+}
 
-  // 2) Staff notices: each school about its own case only; central about every case.
+/** Staff notices: each school about its own case only; central about every case. */
+async function notifyStaff(cases: CaseRow[], names: Map<number, string>, priority: Priority) {
+  const urgent = priority === "URGENT";
   for (const c of cases) {
     const cat = categoryOf(c.category);
     const title = `${urgent ? "Urgent parent case" : "New parent case"} · ${c.reference}`;
@@ -181,13 +207,15 @@ export async function resendCode(reference: string, email: string): Promise<void
   const code = accessCode();
   await exec("UPDATE ParentSubmission SET access_hash = ?, track_attempts = 0, locked_until = NULL WHERE submission_id = ?", [codeHash(code), row.submission_id]);
   const cases = await casesOfSubmission(Number(row.submission_id));
+  const t = parentText(cases[0]?.language);
   const html = parentEmailHtml({
-    schoolName: "Parent Help Desk",
-    heading: "Your new access code",
-    text: `Your new access code is ${code}.\nThe old one no longer works.\n\nYour cases: ${cases.map((c) => c.reference).join(", ")}`,
+    schoolName: t.desk,
+    heading: t.codeHeading,
+    text: t.code(code, cases.map((c) => c.reference).join(", ")),
     reference: cases[0]?.reference,
+    lang: cases[0]?.language,
   });
-  await sendParentEmail(String(row.email_norm), "Your Parent Help Desk access code", html);
+  await sendParentEmail(String(row.email_norm), t.codeSubject, html);
 }
 
 export { trackUrl };

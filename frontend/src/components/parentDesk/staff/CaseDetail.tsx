@@ -175,7 +175,7 @@ const CaseDetail: React.FC<{
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_260px]">
           <div className="space-y-4">
             <section className={cx(card, "p-4")}>
-              <p className="whitespace-pre-line text-sm leading-relaxed">{c.description}</p>
+              <LongText text={c.description} />
             </section>
             {c.siblings.length > 0 && (
               <section className="rounded-2xl bg-blue-50 p-3 text-sm text-blue-950 dark:bg-blue-500/10 dark:text-blue-50">
@@ -599,3 +599,24 @@ const Timeline: React.FC<{ c: CaseDetailView }> = ({ c }) => {
 };
 
 export default CaseDetail;
+
+/** Descriptions may run to 100,000 characters: long ones open folded. */
+const FOLD_AT = 1200;
+const LongText: React.FC<{ text: string }> = ({ text }) => {
+  const [all, setAll] = React.useState(false);
+  const long = text.length > FOLD_AT;
+  return (
+    <div>
+      <p className="whitespace-pre-line break-words text-sm leading-relaxed">{long && !all ? `${text.slice(0, FOLD_AT).trimEnd()}…` : text}</p>
+      {long && (
+        <button
+          type="button"
+          onClick={() => setAll((v) => !v)}
+          className="mt-2 rounded-full px-3 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-500/10"
+        >
+          {all ? "Show less" : `Show all (${text.length.toLocaleString("en")} characters)`}
+        </button>
+      )}
+    </div>
+  );
+};
