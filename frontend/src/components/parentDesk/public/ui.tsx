@@ -11,24 +11,25 @@ import ThemeToggle from "../../ui/ThemeToggle";
 import { useMotion } from "../../../design/motion";
 import { Shake } from "../../tenantMgmt/register/fields";
 import { LangSwitch, useDeskText } from "./i18n";
+import { usePublicActivityNotice } from "../../analytics/ActivityNotice";
 
 export const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(" ");
 
 export const input = (error?: string | null, ok?: boolean) =>
   cx(
-    "w-full rounded-xl border bg-white px-3.5 py-2.5 text-[15px] text-slate-900 placeholder:text-slate-400 transition-colors sm:text-sm",
+    "w-full rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 transition-colors sm:text-sm",
     "focus:outline-none focus:ring-2 focus:ring-blue-500/30 dark:bg-gray-900 dark:text-white dark:placeholder:text-gray-500",
     error ? "border-red-400 focus:border-red-500 dark:border-red-400/70" : ok ? "border-blue-400 focus:border-blue-500 dark:border-blue-500/60" : "border-slate-200 focus:border-blue-500 dark:border-gray-700",
   );
 
 export const btn = {
   primary:
-    "inline-flex items-center justify-center gap-2 rounded-full bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-gray-900",
+    "inline-flex items-center justify-center gap-2 min-h-[44px] rounded-full bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white sm:min-h-0 transition-colors hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-gray-900",
   ghost:
-    "inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:text-gray-200 dark:hover:bg-gray-800",
+    "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-slate-700 sm:min-h-0 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:text-gray-200 dark:hover:bg-gray-800",
   soft:
-    "inline-flex items-center justify-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 transition-colors hover:bg-blue-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20",
-  icon: "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white",
+    "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-sm sm:min-h-0 font-semibold text-blue-700 transition-colors hover:bg-blue-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20",
+  icon: "inline-flex h-11 w-11 shrink-0 sm:h-9 sm:w-9 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white",
 };
 
 export const Spin: React.FC<{ className?: string }> = ({ className = "h-4 w-4" }) => <Loader2 className={cx("animate-spin", className)} aria-hidden />;
@@ -131,7 +132,8 @@ export function Pills<T extends string>({
               onClick={() => onChange(o.value)}
               className={cx(
                 "inline-flex items-center gap-1.5 rounded-full border font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
-                size === "sm" ? "px-3 py-1.5 text-xs" : "px-3.5 py-2 text-sm",
+                // 44 pt tap targets on phones (Apple HIG); compact from sm up.
+                size === "sm" ? "min-h-[44px] px-4 py-2 text-sm sm:min-h-0 sm:px-3 sm:py-1.5 sm:text-xs" : "min-h-[44px] px-4 py-2 text-sm sm:min-h-0 sm:px-3.5",
                 on
                   ? "border-blue-600 bg-blue-600 text-white"
                   : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-blue-500/50 dark:hover:bg-blue-500/10",
@@ -155,15 +157,18 @@ export const PublicFrame: React.FC<{ rail?: React.ReactNode; top?: React.ReactNo
   return (
   <div className="min-h-[100dvh] bg-slate-50 text-slate-900 dark:bg-gray-950 dark:text-white lg:h-[100dvh] lg:overflow-hidden">
     <div className="mx-auto flex min-h-[100dvh] max-w-7xl flex-col lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-6 lg:p-6 xl:grid-cols-[340px_minmax(0,1fr)]">
-      <aside className="hidden min-h-0 flex-col rounded-2xl bg-blue-600 p-6 text-white lg:flex">
-        <div className="flex items-center justify-between gap-3">
-          <BrandLink light />
-          <LangSwitch light />
+      {/* A light rail: the form stays the strongest thing on the page. */}
+      <aside className="hidden min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white lg:flex">
+        <div className="flex items-center justify-between gap-2">
+          <BrandLink />
+          <div className="flex items-center gap-1.5">
+            <LangSwitch />
+            <ThemeToggle />
+          </div>
         </div>
         <div className="mt-8 min-h-0 flex-1">{rail}</div>
-        <div className="mt-6 flex items-center justify-between text-xs text-blue-100">
-          <span>{t.privateNote}</span>
-        </div>
+        <div className="mt-6 text-xs text-slate-500 dark:text-gray-400">{t.privateNote}</div>
+        <PrivacyLine className="mt-3" />
       </aside>
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-gray-800 dark:bg-gray-950/95 lg:hidden">
         <div className="flex items-center justify-between gap-3">
@@ -175,6 +180,7 @@ export const PublicFrame: React.FC<{ rail?: React.ReactNode; top?: React.ReactNo
         </div>
         {top}
       </header>
+      <PrivacyLine className="mx-4 mt-3 lg:hidden" />
       <main className="flex min-h-0 flex-1 flex-col">{children}</main>
     </div>
   </div>
@@ -206,7 +212,8 @@ export const StepCard: React.FC<{ title: string; kicker?: string; aside?: React.
   <section className="flex min-h-0 flex-1 flex-col bg-white dark:bg-gray-900 lg:rounded-2xl lg:border lg:border-slate-200 lg:dark:border-gray-800">
     <div className="flex items-start justify-between gap-3 px-4 pb-2 pt-5 sm:px-6 lg:px-8 lg:pt-7">
       <div>
-        {kicker && <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">{kicker}</p>}
+        {/* On phones the header already says which step this is. */}
+        {kicker && <p className="hidden text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400 lg:block">{kicker}</p>}
         <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
       </div>
       {aside}
@@ -221,3 +228,27 @@ export const StepCard: React.FC<{ title: string; kicker?: string; aside?: React.
     )}
   </section>
 );
+
+/**
+ * The site's "we record visits" notice, inline on the parent pages instead of the floating
+ * bar (which covered the Continue button on phones). Same cookie: dismissing it here
+ * dismisses it everywhere.
+ */
+export const PrivacyLine: React.FC<{ className?: string }> = ({ className }) => {
+  const { t } = useDeskText();
+  const { show, dismiss } = usePublicActivityNotice();
+  if (!show) return null;
+  return (
+    <p role="note" className={cx("flex items-center gap-2 rounded-2xl bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-gray-800/70 dark:text-gray-300", className)}>
+      <span className="min-w-0 flex-1">
+        {t.visitsNote}{" "}
+        <a href="/privacy/#activity" className="font-semibold text-blue-700 underline-offset-2 hover:underline dark:text-blue-300">
+          {t.privacy}
+        </a>
+      </span>
+      <button type="button" onClick={dismiss} className="inline-flex min-h-[32px] shrink-0 items-center rounded-full px-3 font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-500/10">
+        {t.ok}
+      </button>
+    </p>
+  );
+};

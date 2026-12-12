@@ -99,6 +99,9 @@ const EN = {
   desk: "Parent Help Desk",
   by: "by Amashuri",
   privateNote: "Private: only the schools you choose see this.",
+  visitsNote: "We record visits (IP address, approximate place) for security.",
+  privacy: "Privacy",
+  ok: "OK",
   looksGood: "Looks good",
   optional: "optional",
   more: (n: number) => `${n} more`,
@@ -347,6 +350,9 @@ const RW: DeskText = {
   desk: "Ubufasha bw'Ababyeyi",
   by: "na Amashuri",
   privateNote: "Ibanga: amashuri uhitamo ni yo yonyine abibona.",
+  visitsNote: "Tubika amakuru y'abasura urubuga (IP, aho baherereye) ku mpamvu z'umutekano.",
+  privacy: "Ibanga",
+  ok: "Sawa",
   looksGood: "Ni byiza",
   optional: "si ngombwa",
   more: (n) => `hasigaye ${n}`,
@@ -652,7 +658,7 @@ export const LangSwitch: React.FC<{ light?: boolean; className?: string }> = ({ 
             title={TEXT[l].lang}
             onClick={() => setLang(l)}
             className={cx(
-              "rounded-full px-2.5 py-1 transition-colors focus:outline-none focus-visible:ring-2",
+              "min-h-[36px] rounded-full px-3 py-1 transition-colors focus:outline-none focus-visible:ring-2 lg:min-h-0 lg:px-2.5",
               light ? "focus-visible:ring-white/70" : "focus-visible:ring-blue-500",
               on ? (light ? "bg-white text-blue-700" : "bg-blue-600 text-white") : light ? "text-white hover:bg-white/10" : "text-slate-600 hover:text-blue-700 dark:text-gray-300",
             )}
