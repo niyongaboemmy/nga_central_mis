@@ -16,6 +16,7 @@ import crypto from "crypto";
 import emailService, { productName } from "../../utils/email";
 import logger from "../../utils/logger";
 import { CaseRow, exec, rows, settingFor, utc } from "./store";
+import { langOf, parentText } from "./parentText";
 
 export type MessageKind = "ACK" | "REPLY" | "STATUS" | "CODE";
 export type Channel = "EMAIL" | "SMS";
@@ -28,15 +29,16 @@ export const shortUrl = (token: string) => `${siteBase()}/p/${token}`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** One branded e-mail: school name on top, the text, a button to the tracking page. */
-export function parentEmailHtml(input: { schoolName: string; heading: string; text: string; reference?: string; button?: string; footer?: string }) {
+export function parentEmailHtml(input: { schoolName: string; heading: string; text: string; reference?: string; button?: string; footer?: string; lang?: unknown }) {
   const href = trackUrl(input.reference);
-  return `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:560px;margin:auto;padding:24px;color:#111827">
-<p style="margin:0 0 4px;font-size:13px;color:#4b5563">${esc(input.schoolName)} · Parent Help Desk</p>
+  const t = parentText(input.lang);
+  return `<div lang="${langOf(input.lang)}" style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:560px;margin:auto;padding:24px;color:#111827">
+<p style="margin:0 0 4px;font-size:13px;color:#4b5563">${esc(input.schoolName)} · ${esc(t.desk)}</p>
 <h2 style="margin:0 0 14px;font-size:20px">${esc(input.heading)}</h2>
 <div style="font-size:15px;line-height:1.55;white-space:pre-line;color:#1f2937">${esc(input.text)}</div>
-${input.reference ? `<p style="margin:18px 0 0;font-size:13px;color:#4b5563">Reference: <b>${esc(input.reference)}</b></p>` : ""}
-<p style="margin:18px 0"><a href="${esc(href)}" style="display:inline-block;background:#2563eb;color:#fff;padding:11px 20px;border-radius:999px;text-decoration:none;font-weight:600">${esc(input.button ?? "Track my case")}</a></p>
-<p style="color:#6b7280;font-size:12px;margin-top:24px">${esc(input.footer ?? "You get this e-mail because you raised a concern on the Parent Help Desk.")} · ${esc(productName())}</p></div>`;
+${input.reference ? `<p style="margin:18px 0 0;font-size:13px;color:#4b5563">${esc(t.reference)}: <b>${esc(input.reference)}</b></p>` : ""}
+<p style="margin:18px 0"><a href="${esc(href)}" style="display:inline-block;background:#2563eb;color:#fff;padding:11px 20px;border-radius:999px;text-decoration:none;font-weight:600">${esc(input.button ?? t.track)}</a></p>
+<p style="color:#6b7280;font-size:12px;margin-top:24px">${esc(input.footer ?? t.footer)} · ${esc(productName())}</p></div>`;
 }
 
 export async function sendParentEmail(to: string, subject: string, html: string): Promise<{ ok: boolean; error?: string }> {
@@ -56,11 +58,11 @@ export async function sendParentEmail(to: string, subject: string, html: string)
 export const smsConfigured = () => Boolean(process.env.SMS_API_URL && process.env.SMS_API_KEY);
 
 /** GSM-7 friendly, one segment (160). */
-export function smsText(schoolName: string, kind: MessageKind, reference: string, link: string): string {
-  const what =
-    kind === "ACK" ? "received your concern" : kind === "REPLY" ? "replied to your concern" : kind === "CODE" ? "sent your new access code by e-mail" : "updated your concern";
+export function smsText(schoolName: string, kind: MessageKind, reference: string, link: string, lang: unknown = "en"): string {
+  const t = parentText(lang).sms;
+  const what = t[kind];
   const ascii = (s: string) => s.normalize("NFKD").replace(/[^\x20-\x7e]/g, "");
-  const tail = ` ${reference}. Read it: ${link}`;
+  const tail = ` ${reference}. ${t.read}: ${link}`;
   const head = `${ascii(schoolName)} ${what}`;
   const room = 160 - tail.length;
   return (head.length > room ? `${head.slice(0, Math.max(0, room - 1))}.` : head) + tail;
@@ -157,7 +159,7 @@ export async function deliverToParent(caseRow: CaseRow, msg: ParentMessage, even
   }
   try {
     if (await smsAllowed(caseRow.tenant_id)) {
-      const text = smsText(msg.schoolName, msg.kind, caseRow.reference, msg.linkToken ? shortUrl(msg.linkToken) : trackUrl());
+      const text = smsText(msg.schoolName, msg.kind, caseRow.reference, msg.linkToken ? shortUrl(msg.linkToken) : trackUrl(), caseRow.language);
       const payload = { to: caseRow.phone_e164, text };
       const id = await record(caseRow, eventId, "SMS", msg.kind, payload);
       const r = await sendOne("SMS", caseRow.phone_e164, payload);

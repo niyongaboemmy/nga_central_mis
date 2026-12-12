@@ -62,7 +62,8 @@ export interface SubmissionBody {
   phone: string;
   email: string;
   contactPref: ContactPref;
-  language: "rw" | "en" | "fr";
+  /** The language the parent used on the form: every e-mail follows it. */
+  language: "rw" | "en";
   students: Array<{ name: string; school: string }>;
   category: string;
   subject: string;
@@ -83,6 +84,8 @@ export interface SubmittedCase {
 
 export interface Submitted {
   accessCode: string;
+  /** Whether the confirmation e-mail went out (absent from older servers). */
+  receipt?: { emailed: boolean; to: string };
   cases: SubmittedCase[];
 }
 
@@ -91,6 +94,7 @@ export interface ParentCaseView {
   school: { name: string; logoUrl: string | null };
   handledBy: "SCHOOL" | "AMASHURI";
   category: string;
+  categoryKey?: string;
   subject: string;
   status: CaseStatus;
   statusLabel: string;
@@ -100,7 +104,7 @@ export interface ParentCaseView {
   resolution: string | null;
   canReply: boolean;
   reopenUntil: string | null;
-  events: Array<{ id: number; kind: string; at: string; by: string; status: string | null; text: string | null }>;
+  events: Array<{ id: number; kind: string; at: string; by: string; status: string | null; statusCode?: string | null; actor?: string; text: string | null }>;
 }
 
 /** An API failure with the backend's code and per-field messages. */

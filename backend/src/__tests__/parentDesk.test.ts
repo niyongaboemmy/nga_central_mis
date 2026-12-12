@@ -202,6 +202,8 @@ describe("one concern, two schools (D3)", () => {
     expect(r.status).toBe(201);
     expect(r.body.data.accessCode).toMatch(/^\d{6}$/);
     expect(r.body.data.cases).toHaveLength(2);
+    // The confirmation e-mail has gone before the parent sees the code.
+    expect(r.body.data.receipt).toEqual({ emailed: true, to: expect.stringMatching(/@example\.com$/) });
     code = r.body.data.accessCode;
     refs = r.body.data.cases.map((c: any) => c.reference);
     const bySlug = Object.fromEntries(r.body.data.cases.map((c: any) => [c.school.slug, c]));
@@ -214,10 +216,46 @@ describe("one concern, two schools (D3)", () => {
   });
 
   it("sends one acknowledgement e-mail with every reference and the code", async () => {
-    await new Promise((r) => setTimeout(r, 300));
     const ack = sent.filter((m) => refs.every((ref) => m.subject.includes(ref)));
     expect(ack).toHaveLength(1);
+    expect(ack[0].subject).toMatch(/^Received: /);
     expect(ack[0].html).toContain(code);
+  });
+
+  it("writes to a parent who used the form in Kinyarwanda in Kinyarwanda", async () => {
+    sent.length = 0;
+    const r = await request(app).post("/parent-desk/cases").send(form({ language: "rw" }));
+    expect(r.status).toBe(201);
+    expect(r.body.data.receipt.emailed).toBe(true);
+    const ack = sent.find((m) => m.subject.includes(r.body.data.cases[0].reference))!;
+    expect(ack.subject).toMatch(/^Twakiriye: /);
+    expect(ack.html).toContain('lang="rw"');
+    expect(ack.html).toContain("Kode yawe y'ibanga: " + r.body.data.accessCode);
+    expect(ack.html).toContain("Kurikirana ikibazo cyanjye");
+  });
+
+  it("keeps a long account of what happened (up to 100,000 characters)", async () => {
+    const long = "Umwana wanjye ntiyabonye amanota y'imibare kuri raporo y'igihembwe. ".repeat(1050).trim(); // ~70,000 characters, non-ASCII safe
+    expect(long.length).toBeGreaterThan(65_535);
+    const r = await request(app).post("/parent-desk/cases").send(form({ description: long }));
+    expect(r.status).toBe(201);
+    const [[row]] = await controlPool().query<any[]>("SELECT CHAR_LENGTH(description) AS n FROM ParentCase WHERE reference = ?", [r.body.data.cases[0].reference]);
+    expect(Number(row.n)).toBe(long.length);
+    const tooLong = await request(app).post("/parent-desk/cases").send(form({ description: "a b ".repeat(25_001) }));
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.body.fields.description).toMatch(/At most 100000/);
+  });
+
+  it("tells the parent when the confirmation e-mail could not be sent", async () => {
+    const spy = vi.spyOn(emailService, "sendEmail").mockResolvedValueOnce(false);
+    const r = await request(app).post("/parent-desk/cases").send(form());
+    expect(r.status).toBe(201);
+    expect(r.body.data.receipt.emailed).toBe(false);
+    expect(r.body.data.accessCode).toMatch(/^\d{6}$/);
+    spy.mockImplementation(async (o: any) => {
+      sent.push({ to: o.to, subject: o.subject, html: o.html });
+      return true;
+    });
   });
 
   it("each school sees only its own case", async () => {
@@ -286,11 +324,14 @@ describe("permissions (D1) and the case lifecycle", () => {
   });
 
   it("someone without desk permissions sees nothing until a case is assigned to them", async () => {
+    sent.length = 0;
     expect((await request(app).get("/school/parent-desk/cases").set(auth(teacher.token))).body.data.cases).toEqual([]);
     expect((await request(app).get(`/school/parent-desk/cases/${id}`).set(auth(teacher.token))).status).toBe(404);
     const a = await request(app).post(`/school/parent-desk/cases/${id}/assign`).set(auth(admin.token)).send({ userId: teacher.id });
     expect(a.status).toBe(200);
     expect(a.body.data.status).toBe("UNDER_REVIEW");
+    // The parent hears that someone picked it up.
+    expect(sent.find((m) => m.subject === `The school is looking at your concern · ${ref}`)).toBeTruthy();
     const mine = await request(app).get("/school/parent-desk/cases").set(auth(teacher.token));
     expect(mine.body.data.cases.map((c: any) => c.id)).toEqual([id]);
     const d = await request(app).get(`/school/parent-desk/cases/${id}`).set(auth(teacher.token));

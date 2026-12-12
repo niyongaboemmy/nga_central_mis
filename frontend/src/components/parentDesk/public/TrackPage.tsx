@@ -11,10 +11,11 @@ import { useToast } from "../../../contexts/ToastContext";
 import { DeskError, publicDesk, type ParentCaseView } from "../../../api/parentDesk";
 import { checkEmail } from "./rules";
 import { Counter, Field, PublicFrame, Spin, StepCard, btn, cx, input } from "./ui";
+import { DeskLangProvider, errorText, systemText, useDeskText } from "./i18n";
+import { whenIn } from "./DoneView";
 
 const REF_RE = /^PHD-\d{4}-\d{5}$/;
 const SESSION_KEY = "amashuri.parentDesk.track";
-const PROGRESS = ["Received", "Under review", "In progress", "Resolved"] as const;
 
 const normRef = (v: string) => {
   const s = v.toUpperCase().replace(/\s+/g, "");
@@ -22,11 +23,18 @@ const normRef = (v: string) => {
   if (!digits) return s.startsWith("P") ? s : "";
   return digits.length <= 4 ? `PHD-${digits}` : `PHD-${digits.slice(0, 4)}-${digits.slice(4, 9)}`;
 };
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const SHORT: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
 const stageOf = (c: ParentCaseView) =>
   c.status === "RESOLVED" || c.status === "CLOSED" || c.status === "REJECTED" ? 3 : c.status === "IN_PROGRESS" || c.status === "AWAITING_PARENT" ? 2 : c.status === "UNDER_REVIEW" ? 1 : 0;
 
-const TrackPage: React.FC = () => {
+const TrackPage: React.FC = () => (
+  <DeskLangProvider>
+    <TrackView />
+  </DeskLangProvider>
+);
+
+const TrackView: React.FC = () => {
+  const { t } = useDeskText();
   const [params] = useSearchParams();
   const { showToast } = useToast();
   const [reference, setReference] = useState(() => normRef(params.get("ref") ?? ""));
@@ -58,7 +66,7 @@ const TrackPage: React.FC = () => {
       }
       const i = out.cases.findIndex((x) => x.reference === ref);
       setActive(i >= 0 ? i : 0);
-      if (!quiet) showToast(out.cases.length > 1 ? `${out.cases.length} cases opened` : "Case opened", "success");
+      if (!quiet) showToast(t.casesOpened(out.cases.length), "success");
     } catch (e) {
       const err = e as DeskError;
       setUnlocked(null);
@@ -67,8 +75,9 @@ const TrackPage: React.FC = () => {
       } catch {
         /* private mode */
       }
-      if (err.code === "NOT_FOUND") setErrors({ code: err.message });
-      showToast(err.message, "error");
+      const msg = errorText(t, err, t.errors.NOT_FOUND);
+      if (err.code === "NOT_FOUND") setErrors({ code: msg });
+      showToast(msg, "error");
     } finally {
       setBusy(false);
     }
@@ -82,8 +91,8 @@ const TrackPage: React.FC = () => {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const er: typeof errors = {};
-    if (!REF_RE.test(reference)) er.reference = "Like PHD-2026-00042: it is in your e-mail.";
-    if (!/^\d{6}$/.test(code)) er.code = "The 6-digit code from your e-mail.";
+    if (!REF_RE.test(reference)) er.reference = t.refHint;
+    if (!/^\d{6}$/.test(code)) er.code = t.codeHint;
     setErrors(er);
     if (Object.keys(er).length) return;
     void open(reference, code);
@@ -98,15 +107,15 @@ const TrackPage: React.FC = () => {
     } catch {
       /* private mode */
     }
-    showToast("Signed out of your case", "info");
+    showToast(t.signedOut, "info");
   };
 
   const rail = (
     <div>
-      <h2 className="text-2xl font-semibold leading-tight">Follow your concern</h2>
-      <p className="mt-2 text-sm text-blue-100">Your reference and access code are in the e-mail we sent. One code opens every school you wrote to.</p>
+      <h2 className="text-2xl font-semibold leading-tight">{t.trackRailTitle}</h2>
+      <p className="mt-2 text-sm text-blue-100">{t.trackRailBlurb}</p>
       <Link to="/parents" className="mt-8 inline-flex items-center gap-1.5 rounded-full text-sm font-semibold text-white underline-offset-4 hover:underline">
-        <ArrowLeft className="h-4 w-4" aria-hidden /> Raise a new concern
+        <ArrowLeft className="h-4 w-4" aria-hidden /> {t.raiseNew}
       </Link>
     </div>
   );
@@ -114,23 +123,23 @@ const TrackPage: React.FC = () => {
   if (cases && unlocked)
     return (
       <PublicFrame rail={rail}>
-        <CasesView cases={cases} active={active} setActive={setActive} unlocked={unlocked} onChange={setCases} onLeave={leave} onRefresh={() => open(unlocked.reference, unlocked.code, true).then(() => showToast("Updated", "success"))} />
+        <CasesView cases={cases} active={active} setActive={setActive} unlocked={unlocked} onChange={setCases} onLeave={leave} onRefresh={() => open(unlocked.reference, unlocked.code, true).then(() => showToast(t.updated, "success"))} />
       </PublicFrame>
     );
 
   return (
     <PublicFrame rail={rail}>
-      <StepCard title={forgot ? "Get your code again" : "Track a concern"} kicker="Parent Help Desk">
+      <StepCard title={forgot ? t.forgotTitle : t.trackTitle} kicker={t.desk}>
         <div className="mx-auto w-full max-w-md pt-2 lg:pt-8">
           {busy && unlocked ? (
             <div role="status" className="flex items-center gap-2 text-sm text-slate-600">
-              <Spin /> Opening your case…
+              <Spin /> {t.opening}
             </div>
           ) : forgot ? (
             <ForgotCode reference={reference} onBack={() => setForgot(false)} />
           ) : (
             <form onSubmit={submit} noValidate className="space-y-5">
-              <Field label="Reference" error={errors.reference} ok={REF_RE.test(reference)}>
+              <Field label={t.reference} error={errors.reference} ok={REF_RE.test(reference)}>
                 {(id, d) => (
                   <input
                     id={id}
@@ -146,15 +155,15 @@ const TrackPage: React.FC = () => {
                   />
                 )}
               </Field>
-              <Field label="Access code" error={errors.code} ok={/^\d{6}$/.test(code)}>
+              <Field label={t.accessCode} error={errors.code} ok={/^\d{6}$/.test(code)}>
                 {(id, d) => <CodeInput id={id} describedBy={d} value={code} onChange={(v) => (setCode(v), setErrors((x) => ({ ...x, code: undefined })))} invalid={!!errors.code} />}
               </Field>
               <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <button type="button" className={btn.ghost} onClick={() => setForgot(true)}>
-                  <KeyRound className="h-4 w-4" aria-hidden /> Forgot the code?
+                  <KeyRound className="h-4 w-4" aria-hidden /> {t.forgot}
                 </button>
                 <button type="submit" className={btn.primary} disabled={busy}>
-                  {busy ? <Spin /> : <Check className="h-4 w-4" aria-hidden />} Open my case
+                  {busy ? <Spin /> : <Check className="h-4 w-4" aria-hidden />} {t.openCase}
                 </button>
               </div>
             </form>
@@ -206,6 +215,7 @@ const CodeInput: React.FC<{ id: string; describedBy?: string; value: string; onC
 };
 
 const ForgotCode: React.FC<{ reference: string; onBack: () => void }> = ({ reference: initialRef, onBack }) => {
+  const { t } = useDeskText();
   const { showToast } = useToast();
   const [reference, setReference] = useState(initialRef);
   const [email, setEmail] = useState("");
@@ -215,8 +225,8 @@ const ForgotCode: React.FC<{ reference: string; onBack: () => void }> = ({ refer
   const go = async (e: React.FormEvent) => {
     e.preventDefault();
     const x: typeof err = {};
-    if (!REF_RE.test(reference)) x.reference = "Like PHD-2026-00042.";
-    const m = checkEmail(email);
+    if (!REF_RE.test(reference)) x.reference = t.refShort;
+    const m = checkEmail(email, t.rules);
     if (m) x.email = m;
     setErr(x);
     if (Object.keys(x).length) return;
@@ -224,9 +234,9 @@ const ForgotCode: React.FC<{ reference: string; onBack: () => void }> = ({ refer
     try {
       await publicDesk.resendCode(reference, email);
       setSent(true);
-      showToast("If the details match, the code is on its way", "success");
+      showToast(t.codeOnWay, "success");
     } catch (e: any) {
-      showToast(e?.message || "Couldn't send it. Try again later.", "error");
+      showToast(errorText(t, e, t.sendCodeFail), "error");
     } finally {
       setBusy(false);
     }
@@ -236,28 +246,28 @@ const ForgotCode: React.FC<{ reference: string; onBack: () => void }> = ({ refer
       <div className="space-y-4 text-sm">
         <p className="flex items-start gap-2 rounded-2xl bg-blue-50 p-4 text-blue-950 dark:bg-blue-500/10 dark:text-blue-50">
           <Mail className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          If {email} is the address on this case, a new e-mail with your code is on its way. Check spam too.
+          {t.codeSentNote(email)}
         </p>
         <button type="button" className={btn.primary} onClick={onBack}>
-          <ArrowLeft className="h-4 w-4" aria-hidden /> Back to tracking
+          <ArrowLeft className="h-4 w-4" aria-hidden /> {t.backToTrack}
         </button>
       </div>
     );
   return (
     <form onSubmit={go} noValidate className="space-y-5">
-      <p className="text-sm text-slate-600 dark:text-gray-300">We send the code again to the e-mail you used. Nothing is shown here, to keep your case private.</p>
-      <Field label="Reference" error={err.reference} ok={REF_RE.test(reference)}>
+      <p className="text-sm text-slate-600 dark:text-gray-300">{t.forgotIntro}</p>
+      <Field label={t.reference} error={err.reference} ok={REF_RE.test(reference)}>
         {(id, d) => <input id={id} aria-describedby={d} aria-invalid={!!err.reference} value={reference} onChange={(e) => setReference(normRef(e.target.value))} placeholder="PHD-2026-00042" className={cx(input(err.reference), "font-mono")} />}
       </Field>
-      <Field label="E-mail you used" error={err.email}>
+      <Field label={t.emailUsed} error={err.email}>
         {(id, d) => <input id={id} type="email" aria-describedby={d} aria-invalid={!!err.email} value={email} onChange={(e) => setEmail(e.target.value.trim())} placeholder="name@example.com" className={input(err.email)} />}
       </Field>
       <div className="flex items-center justify-between gap-3">
         <button type="button" className={btn.ghost} onClick={onBack}>
-          <ArrowLeft className="h-4 w-4" aria-hidden /> Back
+          <ArrowLeft className="h-4 w-4" aria-hidden /> {t.back}
         </button>
         <button type="submit" className={btn.primary} disabled={busy}>
-          {busy ? <Spin /> : <Mail className="h-4 w-4" aria-hidden />} Send the code
+          {busy ? <Spin /> : <Mail className="h-4 w-4" aria-hidden />} {t.sendCode}
         </button>
       </div>
     </form>
@@ -273,6 +283,8 @@ const CasesView: React.FC<{
   onLeave: () => void;
   onRefresh: () => Promise<void>;
 }> = ({ cases, active, setActive, unlocked, onChange, onLeave, onRefresh }) => {
+  const { t, lang } = useDeskText();
+  const when = (iso: string) => whenIn(lang, iso, SHORT);
   const { showToast } = useToast();
   const c = cases[active] ?? cases[0];
   const [text, setText] = useState("");
@@ -284,18 +296,18 @@ const CasesView: React.FC<{
   useEffect(() => (setText(""), setError(null)), [active]);
 
   const reply = async () => {
-    const t = text.trim();
-    if (t.length < 2) return setError("Write your reply.");
-    if (t.length > 2000) return setError("At most 2000 characters.");
+    const body = text.trim();
+    if (body.length < 2) return setError(t.writeReply);
+    if (body.length > 2000) return setError(t.rules.atMost(2000));
     setSending(true);
     try {
-      const out = await publicDesk.reply(unlocked.reference, unlocked.code, c.reference, t);
+      const out = await publicDesk.reply(unlocked.reference, unlocked.code, c.reference, body);
       onChange(out.cases);
       setText("");
-      showToast(c.status === "RESOLVED" ? "Case reopened. The school has been told." : "Reply sent to the school", "success");
+      showToast(c.status === "RESOLVED" ? t.reopened : t.replySent, "success");
     } catch (e: any) {
       setError(e?.fields?.text || null);
-      showToast(e?.message || "Couldn't send your reply.", "error");
+      showToast(errorText(t, e, t.replyFail), "error");
     } finally {
       setSending(false);
     }
@@ -304,13 +316,13 @@ const CasesView: React.FC<{
   return (
     <StepCard
       title={c.subject}
-      kicker={`${c.reference} · ${c.category}`}
+      kicker={`${c.reference} · ${(c.categoryKey && t.categories[c.categoryKey]) || c.category}`}
       aside={
         <div className="flex shrink-0 gap-1">
-          <button type="button" className={btn.icon} aria-label="Refresh" disabled={refreshing} onClick={() => (setRefreshing(true), void onRefresh().finally(() => setRefreshing(false)))}>
+          <button type="button" className={btn.icon} aria-label={t.refresh} disabled={refreshing} onClick={() => (setRefreshing(true), void onRefresh().finally(() => setRefreshing(false)))}>
             {refreshing ? <Spin /> : <RefreshCw className="h-4 w-4" aria-hidden />}
           </button>
-          <button type="button" className={btn.icon} aria-label="Close my case on this device" onClick={onLeave}>
+          <button type="button" className={btn.icon} aria-label={t.leave} onClick={onLeave}>
             <LogOut className="h-4 w-4" aria-hidden />
           </button>
         </div>
@@ -319,7 +331,7 @@ const CasesView: React.FC<{
       <div className="grid gap-6 lg:h-full lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <div className="space-y-4">
           {cases.length > 1 && (
-            <div role="tablist" aria-label="Your cases" className="flex flex-wrap gap-2">
+            <div role="tablist" aria-label={t.yourCases} className="flex flex-wrap gap-2">
               {cases.map((x, i) => (
                 <button
                   key={x.reference}
@@ -332,7 +344,7 @@ const CasesView: React.FC<{
                   )}
                 >
                   <School className="h-3.5 w-3.5" aria-hidden /> {x.school.name}
-                  {x.status === "AWAITING_PARENT" && <span className={cx("h-2 w-2 rounded-full", i === active ? "bg-white" : "bg-blue-600")} aria-label="needs your reply" />}
+                  {x.status === "AWAITING_PARENT" && <span className={cx("h-2 w-2 rounded-full", i === active ? "bg-white" : "bg-blue-600")} aria-label={t.needsReply} />}
                 </button>
               ))}
             </div>
@@ -341,41 +353,41 @@ const CasesView: React.FC<{
             <div className="flex items-center gap-3">
               {c.school.logoUrl ? <img src={c.school.logoUrl} alt="" className="h-10 w-10 rounded-full border border-slate-100 bg-white object-contain p-0.5" /> : <School className="h-6 w-6 text-blue-600" aria-hidden />}
               <div>
-                <p className="font-semibold">{c.handledBy === "AMASHURI" ? "Amashuri support" : c.school.name}</p>
-                <p className="text-xs text-slate-500 dark:text-gray-400">Sent {when(c.createdAt)}</p>
+                <p className="font-semibold">{c.handledBy === "AMASHURI" ? t.amashuriSupport : c.school.name}</p>
+                <p className="text-xs text-slate-500 dark:text-gray-400">{t.sent(when(c.createdAt))}</p>
               </div>
             </div>
-            <ol className="mt-5 grid grid-cols-4 gap-1" aria-label="Progress">
-              {PROGRESS.map((p, i) => (
+            <ol className="mt-5 grid grid-cols-4 gap-1" aria-label={t.progress}>
+              {t.progressSteps.map((p, i) => (
                 <li key={p} className="text-center">
                   <div className={cx("h-1.5 rounded-full", i <= stage ? "bg-blue-600" : "bg-slate-200 dark:bg-gray-700")} />
-                  <p className={cx("mt-1.5 text-[11px] font-medium", i === stage ? "text-blue-700 dark:text-blue-300" : "text-slate-500 dark:text-gray-400")}>{i === stage && c.status === "CLOSED" ? "Closed" : p}</p>
+                  <p className={cx("mt-1.5 text-[11px] font-medium", i === stage ? "text-blue-700 dark:text-blue-300" : "text-slate-500 dark:text-gray-400")}>{i === stage && (c.status === "CLOSED" || c.status === "REJECTED") ? t.status.CLOSED : p}</p>
                 </li>
               ))}
             </ol>
             <p className={cx("mt-4 rounded-xl px-3 py-2 text-sm font-medium", c.status === "AWAITING_PARENT" ? "bg-blue-600 text-white" : "bg-blue-50 text-blue-900 dark:bg-blue-500/10 dark:text-blue-100")}>
               {c.status === "AWAITING_PARENT"
-                ? "The school is waiting for your reply."
+                ? t.waitingYou
                 : c.status === "RESOLVED"
-                  ? `Resolved.${c.reopenUntil ? ` Not solved? Reply by ${new Date(c.reopenUntil).toLocaleDateString()} to reopen it.` : ""}`
+                  ? t.resolved(c.reopenUntil ? whenIn(lang, c.reopenUntil, { day: "numeric", month: "short" }) : null)
                   : c.status === "CLOSED" || c.status === "REJECTED"
-                    ? "This case is closed."
+                    ? t.isClosed
                     : c.answered
-                      ? "The school is working on it."
+                      ? t.working
                       : c.dueAt
-                        ? `A first reply is due by ${when(c.dueAt)}.`
-                        : "The school will reply soon."}
+                        ? t.dueBy(when(c.dueAt))
+                        : t.soonReply}
             </p>
             {c.resolution && (
               <div className="mt-3 text-sm">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Resolution</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{t.resolution}</p>
                 <p className="mt-1 whitespace-pre-line">{c.resolution}</p>
               </div>
             )}
           </div>
           {c.canReply && (
             <div>
-              <Field label={c.status === "RESOLVED" ? "Not solved? Reply to reopen" : "Your reply"} error={error} counter={<Counter value={text} min={2} max={2000} />}>
+              <Field label={c.status === "RESOLVED" ? t.reopenLabel : t.yourReply} error={error} counter={<Counter value={text} min={2} max={2000} />}>
                 {(id, d) => (
                   <textarea
                     id={id}
@@ -384,33 +396,36 @@ const CasesView: React.FC<{
                     rows={3}
                     value={text}
                     onChange={(e) => (setText(e.target.value), setError(null))}
-                    placeholder="Write to the school"
+                    placeholder={t.replyPh}
                     className={cx(input(error), "resize-y")}
                   />
                 )}
               </Field>
               <div className="mt-2 flex justify-end">
                 <button type="button" className={btn.primary} onClick={() => void reply()} disabled={sending || !text.trim()}>
-                  {sending ? <Spin /> : <Send className="h-4 w-4" aria-hidden />} {c.status === "RESOLVED" ? "Reopen and send" : "Send reply"}
+                  {sending ? <Spin /> : <Send className="h-4 w-4" aria-hidden />} {c.status === "RESOLVED" ? t.reopenSend : t.sendReply}
                 </button>
               </div>
             </div>
           )}
         </div>
         <div className="min-h-0 lg:overflow-y-auto lg:pr-1">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">Messages</p>
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">{t.messages}</p>
           <ol className="space-y-3">
             <AnimatePresence initial={false}>
               {events.map((e) => {
-                const mine = e.by === "You";
+                const mine = e.actor ? e.actor === "PARENT" : e.by === "You";
+                const by = mine ? t.you : e.actor === "SYSTEM" ? t.amashuri : e.actor === "PLATFORM" ? t.amashuriSupport : e.by;
+                const label = (e.statusCode && t.status[e.statusCode]) || e.status;
+                const body = systemText(t, e.text);
                 const isStatus = e.kind === "STATUS" || e.kind === "RECEIVED";
                 if (isStatus || !e.text)
                   return (
                     <motion.li key={e.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-center gap-2 text-center text-xs text-slate-500 dark:text-gray-400">
                       <span className="h-px flex-1 bg-slate-200 dark:bg-gray-700" />
                       <span>
-                        <span className="font-semibold">{e.status ?? "Update"}</span> · {when(e.at)}
-                        {e.text && e.text !== `${e.status}.` && <span className="block">{e.text}</span>}
+                        <span className="font-semibold">{label ?? t.update}</span> · {when(e.at)}
+                        {body && e.text !== `${e.status}.` && <span className="block">{body}</span>}
                       </span>
                       <span className="h-px flex-1 bg-slate-200 dark:bg-gray-700" />
                     </motion.li>
@@ -419,9 +434,9 @@ const CasesView: React.FC<{
                   <motion.li key={e.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={cx("flex", mine ? "justify-end" : "justify-start")}>
                     <div className={cx("max-w-[85%] rounded-2xl px-4 py-2.5 text-sm", mine ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-900 dark:bg-gray-800 dark:text-gray-100")}>
                       <p className={cx("text-xs font-semibold", mine ? "text-blue-100" : "text-slate-500 dark:text-gray-400")}>
-                        {e.by} · {when(e.at)}
+                        {by} · {when(e.at)}
                       </p>
-                      {e.text && <p className="mt-0.5 whitespace-pre-line">{e.text}</p>}
+                      {body && <p className="mt-0.5 whitespace-pre-line">{body}</p>}
                     </div>
                   </motion.li>
                 );
@@ -435,7 +450,14 @@ const CasesView: React.FC<{
 };
 
 /** amashuri.com/p/<token>: the short link in e-mails and SMS. */
-export const ShortLinkPage: React.FC = () => {
+export const ShortLinkPage: React.FC = () => (
+  <DeskLangProvider>
+    <ShortLinkView />
+  </DeskLangProvider>
+);
+
+const ShortLinkView: React.FC = () => {
+  const { t } = useDeskText();
   const { token } = useParams();
   const nav = useNavigate();
   const [failed, setFailed] = useState(false);
@@ -451,14 +473,14 @@ export const ShortLinkPage: React.FC = () => {
   }, [token, nav]);
   return (
     <PublicFrame>
-      <StepCard title={failed ? "This link has expired" : "Opening your case…"}>
+      <StepCard title={failed ? t.linkExpired : t.openingShort}>
         {failed ? (
           <Link to="/parents/track" className={btn.primary}>
-            Track with your reference
+            {t.trackWithRef}
           </Link>
         ) : (
           <div role="status" className="flex items-center gap-2 text-sm text-slate-600">
-            <Spin /> One moment
+            <Spin /> {t.oneMoment}
           </div>
         )}
       </StepCard>

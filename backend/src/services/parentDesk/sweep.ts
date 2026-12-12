@@ -10,10 +10,10 @@
  */
 import logger from "../../utils/logger";
 import { ANONYMISE_AFTER_DAYS, AUTO_CLOSE_DAYS, AUTO_ESCALATE_AFTER_HOURS, OPEN_STATUSES } from "./constants";
-import { addEvent, exec, listCases, rows, SYSTEM, utc } from "./store";
+import { addEvent, exec, getCase, listCases, rows, SYSTEM, utc } from "./store";
 import { retryFailedDeliveries } from "./channels";
 import { notifyCentral, notifySchool } from "./notify";
-import { escalateCase } from "./cases";
+import { escalateCase, messageParent } from "./cases";
 import { schoolName } from "./directory";
 
 const IN_OPEN = `c.status IN (${OPEN_STATUSES.map((s) => `'${s}'`).join(",")})`;
@@ -48,6 +48,8 @@ export async function parentDeskSweep(): Promise<Record<string, number>> {
     if (n.affectedRows) {
       await addEvent(Number(r.case_id), { kind: "STATUS", from: "RESOLVED", to: "CLOSED", body: `Closed automatically ${AUTO_CLOSE_DAYS} days after it was resolved.`, visibleToParent: true }, SYSTEM);
       out.closed++;
+      const c = await getCase(Number(r.case_id));
+      if (c) await messageParent(c, "STATUS", (t) => t.closedHeading, (t) => t.autoClosed(AUTO_CLOSE_DAYS), null);
     }
   }
 

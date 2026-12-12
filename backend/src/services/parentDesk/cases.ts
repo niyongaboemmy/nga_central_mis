@@ -15,6 +15,7 @@ import { cleanText, ParentDeskError } from "./validate";
 import { addEvent, Actor, CaseRow, eventsOf, exec, getCase, ISO, listCases, rows, studentsOf, utc } from "./store";
 import { deliveriesOf, deliverToParent, parentEmailHtml } from "./channels";
 import { notifyCentral, notifySchool } from "./notify";
+import { parentText } from "./parentText";
 import { isActiveStaff, isActiveStudent, staffByIds, suggestStudents } from "./schoolSide";
 import { schoolName } from "./directory";
 import { tokenOf } from "./intake";
@@ -123,10 +124,22 @@ const text = (v: unknown, field: string, max: number, min = 2) => {
   return t;
 };
 
-async function messageParent(c: CaseRow, kind: "REPLY" | "STATUS", heading: string, body: string, eventId: number | null) {
+type ParentWords = ReturnType<typeof parentText>;
+
+/** E-mail (and SMS when on) the parent, in the language of their form. */
+export async function messageParent(
+  c: CaseRow,
+  kind: "REPLY" | "STATUS",
+  heading: string | ((t: ParentWords, school: string) => string),
+  body: string | ((t: ParentWords, school: string) => string),
+  eventId: number | null,
+) {
+  const t = parentText(c.language);
   const name = await schoolName(c.tenant_id);
-  const from = c.route === "AMASHURI" || c.escalated_at ? `${name} · Amashuri support` : name;
-  const html = parentEmailHtml({ schoolName: from, heading, text: body, reference: c.reference, button: "Open my case" });
+  const from = c.route === "AMASHURI" || c.escalated_at ? `${name} · Amashuri` : name;
+  heading = typeof heading === "function" ? heading(t, name) : heading;
+  body = typeof body === "function" ? body(t, name) : body;
+  const html = parentEmailHtml({ schoolName: from, heading, text: body, reference: c.reference, button: t.open, lang: c.language });
   return deliverToParent(c, { kind, subject: `${heading} · ${c.reference}`, html, schoolName: name, linkToken: await tokenOf(c.case_id) }, eventId);
 }
 
@@ -150,8 +163,13 @@ export async function reply(a: DeskAccess, id: number, body: { text?: unknown; s
     next === "RESOLVED" ? [next, utc(), utc(), msg, utc(), c.case_id] : [next, utc(), utc(), c.case_id],
   );
   if (next !== c.status) await addEvent(c.case_id, { kind: "STATUS", from: c.status, to: next, visibleToParent: true }, actorOf(a));
-  const heading = next === "RESOLVED" ? "Your concern was resolved" : next === "AWAITING_PARENT" ? "The school needs your reply" : "New reply to your concern";
-  const delivery = await messageParent({ ...c, status: next }, "REPLY", heading, msg + (next === "RESOLVED" ? "\n\nIf this does not solve it, you can reopen the case within 14 days." : ""), eventId);
+  const delivery = await messageParent(
+    { ...c, status: next },
+    "REPLY",
+    (t) => (next === "RESOLVED" ? t.resolvedHeading : next === "AWAITING_PARENT" ? t.awaitingHeading : t.replyHeading),
+    (t) => msg + (next === "RESOLVED" ? `\n\n${t.resolvedTail}` : ""),
+    eventId,
+  );
   if (a.scope === "PLATFORM" && c.route === "SCHOOL") await notifySchool(c, { title: `Amashuri replied to the parent · ${c.reference}`, body: msg.slice(0, 140) });
   return { ...(await detail(a, c.case_id)), delivery };
 }
@@ -175,7 +193,9 @@ export async function setStatus(a: DeskAccess, id: number, body: { status?: unkn
   await exec(`UPDATE ParentCase SET status = ?, closed_at = ${to === "CLOSED" ? "?" : "closed_at"}, resolved_at = ${to === "IN_PROGRESS" ? "NULL" : "resolved_at"}, updated_at = ? WHERE case_id = ?`,
     to === "CLOSED" ? [to, utc(), utc(), c.case_id] : [to, utc(), c.case_id]);
   await addEvent(c.case_id, { kind: "STATUS", from: c.status, to, body: reason, visibleToParent: true }, actorOf(a));
-  if (c.status === "RESOLVED" && to === "IN_PROGRESS") await messageParent({ ...c, status: to }, "STATUS", "Your concern was reopened", "The team reopened your case and is working on it again.", null);
+  if (c.status === "RESOLVED" && to === "IN_PROGRESS") await messageParent({ ...c, status: to }, "STATUS", (t) => t.reopenedHeading, (t) => t.reopened, null);
+  else if (to === "UNDER_REVIEW" && c.status === "RECEIVED") await tellReviewStarted(c);
+  else if (to === "CLOSED") await messageParent({ ...c, status: to }, "STATUS", (t) => t.closedHeading, (t) => (reason ? `${reason}\n\n${t.closed}` : t.closed), null);
   return detail(a, c.case_id);
 }
 
@@ -188,9 +208,9 @@ export async function reject(a: DeskAccess, id: number, body: { reason?: unknown
   await exec("UPDATE ParentCase SET status = 'REJECTED', closed_at = ?, updated_at = ? WHERE case_id = ?", [utc(), utc(), c.case_id]);
   await addEvent(c.case_id, { kind: "STATUS", from: c.status, to: "REJECTED", body: `${kind === "SPAM" ? "Spam" : kind === "DUPLICATE" ? "Duplicate" : "Closed"}: ${reason}` }, actorOf(a));
   if (kind !== "SPAM") {
-    const msg = kind === "DUPLICATE" ? "This case repeats another one you sent, so it was closed. The other case stays open." : reason;
+    const msg = kind === "DUPLICATE" ? parentText(c.language).duplicate : reason;
     const ev = await addEvent(c.case_id, { kind: "REPLY", body: msg, visibleToParent: true }, actorOf(a));
-    await messageParent(c, "STATUS", "Your case was closed", msg, ev);
+    await messageParent(c, "STATUS", (t) => t.closedHeading, msg, ev);
   }
   return detail(a, c.case_id);
 }
@@ -204,7 +224,10 @@ export async function assign(a: DeskAccess, id: number, body: { userId?: unknown
   const names = await staffByIds(to ? [to] : []);
   await exec("UPDATE ParentCase SET assignee_user_id = ?, status = IF(status = 'RECEIVED', 'UNDER_REVIEW', status), updated_at = ? WHERE case_id = ?", [to, utc(), c.case_id]);
   await addEvent(c.case_id, { kind: "ASSIGN", body: to ? `Assigned to ${names.get(to)?.name ?? "a staff member"}.` : "Unassigned." }, actorOf(a));
-  if (c.status === "RECEIVED") await addEvent(c.case_id, { kind: "STATUS", from: "RECEIVED", to: "UNDER_REVIEW", visibleToParent: true }, actorOf(a));
+  if (c.status === "RECEIVED") {
+    await addEvent(c.case_id, { kind: "STATUS", from: "RECEIVED", to: "UNDER_REVIEW", visibleToParent: true }, actorOf(a));
+    await tellReviewStarted(c);
+  }
   if (to && to !== a.userId) {
     await notifySchool(c, { title: `Parent case assigned to you · ${c.reference}`, body: `${categoryOf(c.category)?.label ?? c.category}: ${c.subject}`, only: [to], urgent: c.priority === "URGENT" });
   }
@@ -246,7 +269,12 @@ export async function escalateCase(c: CaseRow, reason: string, actor: Actor) {
   const ev = await addEvent(c.case_id, { kind: "NOTICE", body: "Amashuri support is now following this case with the school.", visibleToParent: true }, { kind: "SYSTEM", name: "Amashuri" });
   const name = await schoolName(c.tenant_id);
   await notifyCentral(c, "parent_case.escalated", { title: `Escalated parent case · ${c.reference}`, body: `${name} · ${reason.slice(0, 160)}`, email: true, urgent: c.priority === "URGENT", manageOnly: true });
-  await messageParent(c, "STATUS", "Amashuri is now involved", "Amashuri support is now following your case together with the school.", ev);
+  await messageParent(c, "STATUS", (t) => t.amashuriHeading, (t) => t.amashuri, ev);
+}
+
+/** RECEIVED -> UNDER_REVIEW: the parent learns someone picked it up (once per case). */
+async function tellReviewStarted(c: CaseRow) {
+  await messageParent({ ...c, status: "UNDER_REVIEW" }, "STATUS", (t) => t.reviewHeading, (t, school) => t.review(school, c.route === "AMASHURI"), null);
 }
 
 /** Platform: hand an escalated case back to the school. */

@@ -1,0 +1,666 @@
+/**
+ * The public Parent Help Desk pages in English and Kinyarwanda (owner request 2026-12-12).
+ * Staff screens stay English. The language the parent reads in is also the language of
+ * every e-mail they get (backend services/parentDesk/parentText.ts): keep the two in step.
+ *
+ * The choice is remembered on the device; the first visit follows the browser.
+ */
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+
+const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(" ");
+
+export type Lang = "en" | "rw";
+const STORE_KEY = "amashuri.parentDesk.lang";
+
+// ---------------------------------------------------------------------------
+// Field-check messages (rules.ts)
+// ---------------------------------------------------------------------------
+
+export interface RuleText {
+  nameNeeded: string;
+  childNameNeeded: string;
+  atLeast: (n: number) => string;
+  atMost: (n: number) => string;
+  lettersOnly: string;
+  firstAndLast: string;
+  emailNeeded: string;
+  emailWrong: string;
+  emailKeep: string;
+  pickCountry: string;
+  phoneNeeded: string;
+  phoneDigits: (country: string, n: number) => string;
+  phoneTooShort: (country: string, n: number) => string;
+  phoneTooLong: (country: string, n: number) => string;
+  phoneStartsWith: (country: string, starts: string) => string;
+  phoneInvalid: (country: string) => string;
+  phoneOtherCountry: string;
+  titleNeeded: string;
+  describe: string;
+  tellMore: (n: number) => string;
+  ownWords: string;
+}
+
+export const RULES_EN: RuleText = {
+  nameNeeded: "Your name is needed.",
+  childNameNeeded: "Write the child's name.",
+  atLeast: (n) => `At least ${n} characters.`,
+  atMost: (n) => `At most ${n} characters.`,
+  lettersOnly: "Letters only, with spaces, hyphens or apostrophes.",
+  firstAndLast: "Write the first and last name.",
+  emailNeeded: "Your e-mail is needed: the school replies there.",
+  emailWrong: "This e-mail address doesn't look right.",
+  emailKeep: "Please use an e-mail address you keep.",
+  pickCountry: "Pick the phone's country.",
+  phoneNeeded: "Your phone number is needed.",
+  phoneDigits: (c, n) => `${c} mobile: ${n} digits after the code.`,
+  phoneTooShort: (c, n) => `Too short: ${c} mobile numbers have ${n} digits after the code.`,
+  phoneTooLong: (c, n) => `Too long: ${c} mobile numbers have ${n} digits after the code.`,
+  phoneStartsWith: (c, s) => `${c} mobile numbers start with ${s}.`,
+  phoneInvalid: (c) => `This isn't a valid ${c} mobile number.`,
+  phoneOtherCountry: "This number belongs to another country. Pick that country.",
+  titleNeeded: "Give it a short title.",
+  describe: "Describe what happened.",
+  tellMore: (n) => `Tell a little more: at least ${n} characters.`,
+  ownWords: "Please describe the problem in your own words (no links).",
+};
+
+const RULES_RW: RuleText = {
+  nameNeeded: "Andika amazina yawe.",
+  childNameNeeded: "Andika izina ry'umwana.",
+  atLeast: (n) => `Nibura inyuguti ${n}.`,
+  atMost: (n) => `Ntirenze inyuguti ${n}.`,
+  lettersOnly: "Koresha inyuguti gusa (umwanya, akanyerezo cyangwa apositrofe biremewe).",
+  firstAndLast: "Andika amazina abiri: izina n'irindi zina.",
+  emailNeeded: "Andika imeyili yawe: ni ho ishuri rigusubiriza.",
+  emailWrong: "Iyi imeyili ntisa neza.",
+  emailKeep: "Koresha imeyili ukoresha buri gihe.",
+  pickCountry: "Hitamo igihugu cya telefoni.",
+  phoneNeeded: "Andika nimero ya telefoni yawe.",
+  phoneDigits: (c, n) => `${c}: imibare ${n} nyuma ya kode y'igihugu.`,
+  phoneTooShort: (c, n) => `Ni ngufi: nimero zo muri ${c} zigira imibare ${n} nyuma ya kode.`,
+  phoneTooLong: (c, n) => `Ni ndende: nimero zo muri ${c} zigira imibare ${n} nyuma ya kode.`,
+  phoneStartsWith: (c, s) => `Nimero za telefoni zigendanwa zo muri ${c} zitangirwa na ${s}.`,
+  phoneInvalid: (c) => `Iyi si nimero ya telefoni igendanwa yo muri ${c}.`,
+  phoneOtherCountry: "Iyi nimero ni iyo mu kindi gihugu. Hitamo icyo gihugu.",
+  titleNeeded: "Andika umutwe mugufi.",
+  describe: "Sobanura ibyabaye.",
+  tellMore: (n) => `Sobanura gato birenzeho: nibura inyuguti ${n}.`,
+  ownWords: "Sobanura ikibazo mu magambo yawe (nta mihuza/links).",
+};
+
+// ---------------------------------------------------------------------------
+// Page text
+// ---------------------------------------------------------------------------
+
+const EN = {
+  lang: "English",
+  langShort: "EN",
+  switchTo: "Hindura ururimi: Kinyarwanda",
+  desk: "Parent Help Desk",
+  by: "by Amashuri",
+  privateNote: "Private: only the schools you choose see this.",
+  looksGood: "Looks good",
+  optional: "optional",
+  more: (n: number) => `${n} more`,
+
+  steps: {
+    schools: { label: "Schools", blurb: "Where your children study", title: "Which school is it about?" },
+    you: { label: "You", blurb: "How the school reaches you", title: "About you" },
+    children: { label: "Children", blurb: "Names only", title: "Your children" },
+    concern: { label: "Concern", blurb: "What happened", title: "What is it about?" },
+    send: { label: "Send", blurb: "Check and send", title: "Check and send" },
+  },
+  stepOf: (i: number, n: number) => `Step ${i} of ${n}`,
+  progress: "Progress",
+  stepsNav: "Steps",
+  railTitle: "Raise a concern with your child's school",
+  railBlurb: "About 3 minutes. The school answers within two school days, child-safety concerns within 4 hours.",
+  writingTo: "Writing to",
+  trackSent: "Track a concern you sent",
+  trackShort: "Track a concern",
+  noAccount: "No account needed",
+  back: "Back",
+  next: "Continue",
+  send: "Send",
+  sendTo: (n: number) => `Send to ${n} schools`,
+  sending: "Sending…",
+  loadFailTitle: "We couldn't open the help desk",
+  loadFail: "We couldn't load the schools.",
+  tryAgain: "Try again",
+  loadingSchools: "Loading schools",
+
+  // Schools
+  schoolsIntro: "Children in different schools? Pick them all: each school gets only its own part.",
+  picked: (n: number, max: number) => `${n} of ${max} picked`,
+  searchSchools: "Search school or district",
+  noSchools: "No school takes concerns online yet.",
+  noSchoolMatch: (q: string) => `No school matches “${q}”.`,
+  pickSchool: "Pick at least one school.",
+  maxSchools: (n: number) => `At most ${n} schools at once.`,
+
+  // You
+  fullName: "Full name",
+  fullNamePh: "First and last name",
+  relation: "You are the child's",
+  relations: { MOTHER: "Mother", FATHER: "Father", GUARDIAN: "Guardian", OTHER: "Other" },
+  pickRelation: "Choose how you are related to the child.",
+  phone: "Mobile number",
+  phoneHint: "The school may call or text this number.",
+  phoneCountry: (name: string, dial: string) => `Phone country: ${name} ${dial}`,
+  searchCountry: "Search country or code",
+  noCountry: (q: string) => `No country matches “${q}”.`,
+  countrySet: (name: string) => `Country set to ${name}`,
+  email: "E-mail",
+  emailHint: "Your reference, code and every reply come here.",
+  didYouMean: "Did you mean",
+  reach: "Best way to reach you",
+  contact: { CALL: "Call", WHATSAPP: "WhatsApp", EMAIL: "E-mail", SMS: "SMS" },
+  soon: "soon",
+  smsSoon: "SMS replies are not available yet.",
+
+  // Children
+  childrenIntro: "Names only, as the school knows them.",
+  childrenMany: "Tap the school each child attends.",
+  childrenNoId: "",
+  noChildren: "No child added yet.",
+  addChildTitle: "Add a child",
+  editChildTitle: "Edit child",
+  childName: "Child's full name",
+  whichSchool: "School",
+  save: "Save",
+  add: "Add",
+  cancel: "Cancel",
+  close: "Close",
+  editChild: (name: string) => `Edit ${name}`,
+  childAdded: (name: string) => `${name} added`,
+  childRemoved: (name: string) => `${name} removed`,
+  childrenCount: (n: number, max: number) => `${n} of ${max}`,
+  searchTopic: "Search a topic",
+  pickTopic: "Choose a topic",
+  noTopic: (q: string) => `No topic matches “${q}”.`,
+  child: (i: number) => `Child ${i}`,
+  childPh: "Child's full name",
+  removeChild: (i: number) => `Remove child ${i}`,
+  schoolOfChild: (i: number) => `School of child ${i}`,
+  addChild: "Add a child",
+  pickChildSchool: "Choose this child's school.",
+  childTwice: "This child is already on the list.",
+  everySchool: "Every school you picked needs at least one child.",
+  oneChild: "Add at least one child.",
+
+  // Concern
+  about: "It is about",
+  pickCategory: "Choose what it is about.",
+  categories: {
+    teaching: "Teaching & learning",
+    marks: "Marks, reports & exams",
+    fees: "Fees & payments",
+    discipline: "Discipline & behaviour",
+    safety: "Child safety & wellbeing",
+    staff: "Staff conduct",
+    facilities: "Transport, meals & facilities",
+    communication: "Communication with the school",
+    app: "Amashuri app & sign-in",
+    other: "Something else",
+  } as Record<string, string>,
+  urgentNote: "Marked urgent. The school's safeguarding team is told at once and replies within 4 hours. If a child is in danger now, call 116 or the police on 112.",
+  amashuriNote: "Amashuri's support team answers this one, not the school.",
+  title: "Title",
+  titlePh: "e.g. Maths mark missing on the report",
+  what: "What happened?",
+  whatHint: "When, who and what you would like the school to do. Facts help most.",
+  whatPh: "Describe the problem in a few sentences.",
+
+  // Send
+  concern: "Concern",
+  edit: "Edit",
+  editWhat: (what: string) => `Edit ${what}`,
+  from: "From",
+  goesTo: "Goes to",
+  casesPerSchool: (n: number) => `${n} cases, one per school`,
+  ownPart: "Each school sees only its own children and never the other schools.",
+  after1: "You get a reference and a 6-digit access code, also by e-mail.",
+  after2Urgent: "The safeguarding team replies within 4 hours.",
+  after2: "The school replies within two school days.",
+  after3: "Follow every reply at amashuri.com/parents/track.",
+  consent: (many: boolean) => `I agree that ${many ? "these schools" : "the school"} and Amashuri may use these details to handle my concern. They are deleted two years after it is closed.`,
+  consentNeeded: "Please agree so the school may use these details.",
+  checkFirst: "Some details need a look before sending.",
+  captchaFirst: "Please complete the quick check first.",
+  sentMany: (n: number) => `Sent to ${n} schools`,
+  sentOne: "Your concern was sent",
+  sendFailed: "We couldn't send it. Please try again.",
+
+  // Done
+  done: "Done",
+  doneRail: "Thank you. Your concern is with the school.",
+  doneRailBlurb: "Keep your reference and access code: they open your case on any device.",
+  emailed: "Confirmation sent to",
+  emailedNote: "Check your inbox (and spam) for the reference and code.",
+  notEmailed: "We couldn't send the confirmation e-mail to",
+  notEmailedNote: "Your concern was received. Copy or save the code below: you need it to follow your case.",
+  accessCode: "Access code",
+  codePrivate: (many: boolean) => `Keep it private. With a reference, it opens ${many ? "all your cases" : "your case"}.`,
+  copyAll: "Copy all",
+  copied: "Copied",
+  copiedToast: "Reference and code copied",
+  copyFail: "Couldn't copy. Write them down instead.",
+  saveText: "Save as text",
+  savedToast: "Saved to your downloads",
+  yourCases: "Your cases",
+  urgent: "Urgent",
+  amashuriSupport: "Amashuri support",
+  replyBy: (when: string) => `Reply expected by ${when}`,
+  raiseAnother: "Raise another",
+  trackIt: "Track it",
+  textTrack: "Track",
+
+  // Track
+  trackRailTitle: "Follow your concern",
+  trackRailBlurb: "Your reference and access code are in the e-mail we sent. One code opens every school you wrote to.",
+  raiseNew: "Raise a new concern",
+  trackTitle: "Track a concern",
+  forgotTitle: "Get your code again",
+  opening: "Opening your case…",
+  reference: "Reference",
+  refHint: "Like PHD-2026-00042: it is in your e-mail.",
+  refShort: "Like PHD-2026-00042.",
+  codeHint: "The 6-digit code from your e-mail.",
+  forgot: "Forgot the code?",
+  openCase: "Open my case",
+  casesOpened: (n: number) => (n > 1 ? `${n} cases opened` : "Case opened"),
+  signedOut: "Signed out of your case",
+  forgotIntro: "We send the code again to the e-mail you used. Nothing is shown here, to keep your case private.",
+  emailUsed: "E-mail you used",
+  sendCode: "Send the code",
+  codeOnWay: "If the details match, the code is on its way",
+  codeSentNote: (email: string) => `If ${email} is the address on this case, a new e-mail with your code is on its way. Check spam too.`,
+  backToTrack: "Back to tracking",
+  sendCodeFail: "Couldn't send it. Try again later.",
+  refresh: "Refresh",
+  updated: "Updated",
+  leave: "Close my case on this device",
+  sent: (when: string) => `Sent ${when}`,
+  status: {
+    RECEIVED: "Received",
+    UNDER_REVIEW: "Under review",
+    IN_PROGRESS: "In progress",
+    AWAITING_PARENT: "Awaiting your reply",
+    RESOLVED: "Resolved",
+    CLOSED: "Closed",
+    REJECTED: "Closed",
+  } as Record<string, string>,
+  progressSteps: ["Received", "Under review", "In progress", "Resolved"],
+  needsReply: "needs your reply",
+  waitingYou: "The school is waiting for your reply.",
+  resolved: (until: string | null) => `Resolved.${until ? ` Not solved? Reply by ${until} to reopen it.` : ""}`,
+  isClosed: "This case is closed.",
+  working: "The school is working on it.",
+  dueBy: (when: string) => `A first reply is due by ${when}.`,
+  soonReply: "The school will reply soon.",
+  resolution: "Resolution",
+  reopenLabel: "Not solved? Reply to reopen",
+  yourReply: "Your reply",
+  replyPh: "Write to the school",
+  writeReply: "Write your reply.",
+  reopenSend: "Reopen and send",
+  sendReply: "Send reply",
+  reopened: "Case reopened. The school has been told.",
+  replySent: "Reply sent to the school",
+  replyFail: "Couldn't send your reply.",
+  messages: "Messages",
+  update: "Update",
+  you: "You",
+  amashuri: "Amashuri",
+  linkExpired: "This link has expired",
+  openingShort: "Opening your case…",
+  oneMoment: "One moment",
+  trackWithRef: "Track with your reference",
+  /** Fixed texts the server writes into a case's history. */
+  system: {
+    "Received.": "Received.",
+    "Received. Amashuri support will help with this.": "Received. Amashuri support will help with this.",
+    "Reopened by the parent.": "Reopened by the parent.",
+    "Amashuri support is now following this case with the school.": "Amashuri support is now following this case with the school.",
+  } as Record<string, string>,
+  autoClosed: (days: string) => `Closed automatically ${days} days after it was resolved.`,
+
+  /** Server answers, by code (field messages from the server stay as sent). */
+  errors: {
+    RATE_LIMITED: "You have sent several concerns today. Please follow them with Track my case, or try again tomorrow.",
+    DUPLICATE: "You already sent this concern today. Use Track my case to follow it.",
+    NOT_FOUND: "That reference and code don't match. Check both and try again.",
+    LOCKED: "Too many wrong codes. Try again later, or ask for a new code.",
+    CLOSED: "This case is closed. Raise a new concern if you need more help.",
+    VALIDATION: "Please check the highlighted fields.",
+    NETWORK: "No connection. Check your internet and try again.",
+  } as Record<string, string>,
+  rules: RULES_EN,
+};
+
+export type DeskText = typeof EN;
+
+const RW: DeskText = {
+  lang: "Kinyarwanda",
+  langShort: "RW",
+  switchTo: "Change language: English",
+  desk: "Ubufasha bw'Ababyeyi",
+  by: "na Amashuri",
+  privateNote: "Ibanga: amashuri uhitamo ni yo yonyine abibona.",
+  looksGood: "Ni byiza",
+  optional: "si ngombwa",
+  more: (n) => `hasigaye ${n}`,
+
+  steps: {
+    schools: { label: "Amashuri", blurb: "Aho abana bawe biga", title: "Ni irihe shuri?" },
+    you: { label: "Wowe", blurb: "Uko ishuri rizakubona", title: "Umwirondoro wawe" },
+    children: { label: "Abana", blurb: "Amazina gusa", title: "Abana bawe" },
+    concern: { label: "Ikibazo", blurb: "Ibyabaye", title: "Ikibazo kirebana n'iki?" },
+    send: { label: "Ohereza", blurb: "Genzura wohereze", title: "Genzura wohereze" },
+  },
+  stepOf: (i, n) => `Intambwe ${i} kuri ${n}`,
+  progress: "Aho ugeze",
+  stepsNav: "Intambwe",
+  railTitle: "Geza ikibazo ku ishuri ry'umwana wawe",
+  railBlurb: "Bitwara iminota 3. Ishuri risubiza mu minsi 2 y'amasomo; ibibazo by'umutekano w'umwana mu masaha 4.",
+  writingTo: "Wandikira",
+  trackSent: "Kurikirana ikibazo wohereje",
+  trackShort: "Kurikirana ikibazo",
+  noAccount: "Nta konti ikenewe",
+  back: "Subira inyuma",
+  next: "Komeza",
+  send: "Ohereza",
+  sendTo: (n) => `Ohereza ku mashuri ${n}`,
+  sending: "Birimo koherezwa…",
+  loadFailTitle: "Ntitwashoboye gufungura urubuga",
+  loadFail: "Ntitwashoboye kubona urutonde rw'amashuri.",
+  tryAgain: "Ongera ugerageze",
+  loadingSchools: "Amashuri arimo kuza",
+
+  schoolsIntro: "Abana bawe biga mu mashuri atandukanye? Hitamo yose: buri shuri ribona ibirireba gusa.",
+  picked: (n, max) => `${n} kuri ${max} yatoranyijwe`,
+  searchSchools: "Shakisha ishuri cyangwa akarere",
+  noSchools: "Nta shuri riratangira kwakira ibibazo kuri internet.",
+  noSchoolMatch: (q) => `Nta shuri rihuye na “${q}”.`,
+  pickSchool: "Hitamo nibura ishuri rimwe.",
+  maxSchools: (n) => `Ntibirenze amashuri ${n} icyarimwe.`,
+
+  fullName: "Amazina yombi",
+  fullNamePh: "Izina n'irindi zina",
+  relation: "Isano n'umwana",
+  relations: { MOTHER: "Mama", FATHER: "Papa", GUARDIAN: "Umurera", OTHER: "Undi" },
+  pickRelation: "Hitamo isano ufitanye n'umwana.",
+  phone: "Telefoni igendanwa",
+  phoneHint: "Ishuri rishobora kuguhamagara cyangwa kukwandikira kuri iyi nimero.",
+  phoneCountry: (name, dial) => `Igihugu cya telefoni: ${name} ${dial}`,
+  searchCountry: "Shakisha igihugu cyangwa kode",
+  noCountry: (q) => `Nta gihugu gihuye na “${q}”.`,
+  countrySet: (name) => `Igihugu cyahinduwe: ${name}`,
+  email: "Imeyili",
+  emailHint: "Nimero y'ikibazo, kode n'ibisubizo byose bizaza hano.",
+  didYouMean: "Washakaga kuvuga",
+  reach: "Uburyo bwiza bwo kukugeraho",
+  contact: { CALL: "Guhamagara", WHATSAPP: "WhatsApp", EMAIL: "Imeyili", SMS: "SMS" },
+  soon: "vuba",
+  smsSoon: "Ibisubizo kuri SMS ntibiraboneka.",
+
+  childrenIntro: "Amazina gusa, nk'uko ishuri ribazi.",
+  childrenMany: "Kanda ishuri buri mwana yigamo.",
+  childrenNoId: "",
+  noChildren: "Nta mwana urongerwaho.",
+  addChildTitle: "Ongeraho umwana",
+  editChildTitle: "Hindura umwana",
+  childName: "Amazina yombi y'umwana",
+  whichSchool: "Ishuri",
+  save: "Bika",
+  add: "Ongeraho",
+  cancel: "Reka",
+  close: "Funga",
+  editChild: (name) => `Hindura ${name}`,
+  childAdded: (name) => `${name} yongeweho`,
+  childRemoved: (name) => `${name} yakuweho`,
+  childrenCount: (n, max) => `${n} kuri ${max}`,
+  searchTopic: "Shakisha ingingo",
+  pickTopic: "Hitamo ingingo",
+  noTopic: (q) => `Nta ngingo ihuye na “${q}”.`,
+  child: (i) => `Umwana ${i}`,
+  childPh: "Amazina yombi y'umwana",
+  removeChild: (i) => `Kuraho umwana ${i}`,
+  schoolOfChild: (i) => `Ishuri ry'umwana ${i}`,
+  addChild: "Ongeraho umwana",
+  pickChildSchool: "Hitamo ishuri ry'uyu mwana.",
+  childTwice: "Uyu mwana asanzwe ari ku rutonde.",
+  everySchool: "Buri shuri wahisemo rigomba kugira nibura umwana umwe.",
+  oneChild: "Ongeraho nibura umwana umwe.",
+
+  about: "Kirebana na",
+  pickCategory: "Hitamo icyo ikibazo kirebana na cyo.",
+  categories: {
+    teaching: "Imyigishirize n'imyigire",
+    marks: "Amanota, raporo n'ibizamini",
+    fees: "Amafaranga y'ishuri n'ubwishyu",
+    discipline: "Ikinyabupfura n'imyitwarire",
+    safety: "Umutekano n'imibereho by'umwana",
+    staff: "Imyitwarire y'abakozi",
+    facilities: "Ingendo, amafunguro n'ibikorwa remezo",
+    communication: "Itumanaho n'ishuri",
+    app: "Porogaramu ya Amashuri no kwinjira",
+    other: "Ikindi",
+  },
+  urgentNote: "Cyihutirwa. Itsinda ry'ishuri rishinzwe kurinda abana rihita rimenyeshwa kandi rigasubiza mu masaha 4. Niba hari umwana uri mu kaga ubu, hamagara 116 cyangwa Polisi kuri 112.",
+  amashuriNote: "Iki kibazo gisubizwa n'itsinda ry'ubufasha rya Amashuri, si ishuri.",
+  title: "Umutwe",
+  titlePh: "urugero: Amanota y'imibare ntari kuri raporo",
+  what: "Byagenze bite?",
+  whatHint: "Ryari, nde, n'icyo wifuza ko ishuri rikora. Ukuri ni ko gufasha cyane.",
+  whatPh: "Sobanura ikibazo mu nteruro nke.",
+
+  concern: "Ikibazo",
+  edit: "Hindura",
+  editWhat: (what) => `Hindura ${what}`,
+  from: "Uwohereje",
+  goesTo: "Kizajya",
+  casesPerSchool: (n) => `Ibibazo ${n}, kimwe kuri buri shuri`,
+  ownPart: "Buri shuri ribona abana baryo gusa, ntirimenya andi mashuri.",
+  after1: "Urahabwa nimero y'ikibazo na kode y'imibare 6, no kuri imeyili.",
+  after2Urgent: "Itsinda rishinzwe kurinda abana risubiza mu masaha 4.",
+  after2: "Ishuri risubiza mu minsi 2 y'amasomo.",
+  after3: "Kurikirana ibisubizo byose kuri amashuri.com/parents/track.",
+  consent: (many) => `Nemeye ko ${many ? "aya mashuri" : "ishuri"} na Amashuri bakoresha aya makuru mu gukemura ikibazo cyanjye. Asibwa nyuma y'imyaka ibiri gifunzwe.`,
+  consentNeeded: "Emeza kugira ngo ishuri rikoreshe aya makuru.",
+  checkFirst: "Hari amakuru akeneye gukosorwa mbere yo kohereza.",
+  captchaFirst: "Banza urangize igenzura rito.",
+  sentMany: (n) => `Byoherejwe ku mashuri ${n}`,
+  sentOne: "Ikibazo cyawe cyoherejwe",
+  sendFailed: "Ntitwashoboye kucyohereza. Ongera ugerageze.",
+
+  done: "Byarangiye",
+  doneRail: "Murakoze. Ikibazo cyawe cyageze ku ishuri.",
+  doneRailBlurb: "Bika nimero y'ikibazo na kode: bifungura ikibazo cyawe ku gikoresho icyo ari cyo cyose.",
+  emailed: "Imeyili yemeza yoherejwe kuri",
+  emailedNote: "Reba muri imeyili zawe (na spam) urebe nimero y'ikibazo na kode.",
+  notEmailed: "Ntitwashoboye kohereza imeyili yemeza kuri",
+  notEmailedNote: "Ikibazo cyawe cyakiriwe. Koporora cyangwa ubike kode iri hasi: uzayikenera gukurikirana ikibazo.",
+  accessCode: "Kode y'ibanga",
+  codePrivate: (many) => `Ntuyimenyeshe undi. Hamwe na nimero y'ikibazo, ifungura ${many ? "ibibazo byawe byose" : "ikibazo cyawe"}.`,
+  copyAll: "Koporora byose",
+  copied: "Byakoporowe",
+  copiedToast: "Nimero na kode byakoporowe",
+  copyFail: "Ntibyakoporowe. Byandike ahandi.",
+  saveText: "Bika nk'inyandiko",
+  savedToast: "Byabitswe mu byo wakuruye",
+  yourCases: "Ibibazo byawe",
+  urgent: "Cyihutirwa",
+  amashuriSupport: "Ubufasha bwa Amashuri",
+  replyBy: (when) => `Igisubizo gitegerejwe bitarenze ${when}`,
+  raiseAnother: "Tanga ikindi",
+  trackIt: "Kurikirana",
+  textTrack: "Kurikirana",
+
+  trackRailTitle: "Kurikirana ikibazo cyawe",
+  trackRailBlurb: "Nimero y'ikibazo na kode biri muri imeyili twakoherereje. Kode imwe ifungura amashuri yose wandikiye.",
+  raiseNew: "Tanga ikibazo gishya",
+  trackTitle: "Kurikirana ikibazo",
+  forgotTitle: "Ongera ubone kode",
+  opening: "Ikibazo cyawe kirimo gufunguka…",
+  reference: "Nimero y'ikibazo",
+  refHint: "Nka PHD-2026-00042: iri muri imeyili yawe.",
+  refShort: "Nka PHD-2026-00042.",
+  codeHint: "Kode y'imibare 6 iri muri imeyili yawe.",
+  forgot: "Wibagiwe kode?",
+  openCase: "Fungura ikibazo cyanjye",
+  casesOpened: (n) => (n > 1 ? `Ibibazo ${n} byafunguwe` : "Ikibazo cyafunguwe"),
+  signedOut: "Wasohotse mu kibazo cyawe",
+  forgotIntro: "Twongera kohereza kode kuri imeyili wakoresheje. Nta kintu kigaragazwa hano, kugira ngo ikibazo cyawe gikomeze kuba ibanga.",
+  emailUsed: "Imeyili wakoresheje",
+  sendCode: "Ohereza kode",
+  codeOnWay: "Niba amakuru ahuye, kode iri mu nzira",
+  codeSentNote: (email) => `Niba ${email} ari yo imeyili y'iki kibazo, imeyili nshya irimo kode iri mu nzira. Reba no muri spam.`,
+  backToTrack: "Subira ku gukurikirana",
+  sendCodeFail: "Ntibyoherejwe. Ongera ugerageze nyuma.",
+  refresh: "Vugurura",
+  updated: "Byavuguruwe",
+  leave: "Funga ikibazo cyanjye kuri iki gikoresho",
+  sent: (when) => `Cyoherejwe ${when}`,
+  status: {
+    RECEIVED: "Cyakiriwe",
+    UNDER_REVIEW: "Kirimo gusuzumwa",
+    IN_PROGRESS: "Kirimo gukemurwa",
+    AWAITING_PARENT: "Gitegereje igisubizo cyawe",
+    RESOLVED: "Cyakemutse",
+    CLOSED: "Cyafunzwe",
+    REJECTED: "Cyafunzwe",
+  },
+  progressSteps: ["Cyakiriwe", "Gisuzumwa", "Gikemurwa", "Cyakemutse"],
+  needsReply: "gikeneye igisubizo cyawe",
+  waitingYou: "Ishuri ritegereje igisubizo cyawe.",
+  resolved: (until) => `Cyakemutse.${until ? ` Ntibyakemutse? Subiza bitarenze ${until} kugira ngo cyongere gifungurwe.` : ""}`,
+  isClosed: "Iki kibazo cyafunzwe.",
+  working: "Ishuri ririmo kugikemura.",
+  dueBy: (when) => `Igisubizo cya mbere gitegerejwe bitarenze ${when}.`,
+  soonReply: "Ishuri rizagusubiza vuba.",
+  resolution: "Uko cyakemutse",
+  reopenLabel: "Ntibyakemutse? Subiza kugira ngo cyongere gifungurwe",
+  yourReply: "Igisubizo cyawe",
+  replyPh: "Andikira ishuri",
+  writeReply: "Andika igisubizo cyawe.",
+  reopenSend: "Ongera ugifungure wohereze",
+  sendReply: "Ohereza igisubizo",
+  reopened: "Ikibazo cyongeye gufungurwa. Ishuri ryabimenyeshejwe.",
+  replySent: "Igisubizo cyoherejwe ku ishuri",
+  replyFail: "Igisubizo cyawe nticyoherejwe.",
+  messages: "Ubutumwa",
+  update: "Amakuru mashya",
+  you: "Wowe",
+  amashuri: "Amashuri",
+  linkExpired: "Iyi link yarangiye",
+  openingShort: "Ikibazo cyawe kirimo gufunguka…",
+  oneMoment: "Akanya gato",
+  trackWithRef: "Kurikirana ukoresheje nimero y'ikibazo",
+  system: {
+    "Received.": "Cyakiriwe.",
+    "Received. Amashuri support will help with this.": "Cyakiriwe. Itsinda ry'ubufasha rya Amashuri rizagufasha.",
+    "Reopened by the parent.": "Cyongeye gufungurwa n'umubyeyi.",
+    "Amashuri support is now following this case with the school.": "Itsinda ry'ubufasha rya Amashuri ubu rikurikiranye iki kibazo rifatanyije n'ishuri.",
+  },
+  autoClosed: (days) => `Cyafunzwe ku buryo bwikora nyuma y'iminsi ${days} gikemutse.`,
+
+  errors: {
+    RATE_LIMITED: "Wohereje ibibazo byinshi uyu munsi. Bikurikirane ukoresheje «Kurikirana ikibazo», cyangwa wongere ugerageze ejo.",
+    DUPLICATE: "Iki kibazo wari wacyohereje uyu munsi. Gikurikirane ukoresheje «Kurikirana ikibazo».",
+    NOT_FOUND: "Nimero y'ikibazo na kode ntibihuye. Bigenzure wongere ugerageze.",
+    LOCKED: "Wagerageje kode zitari zo kenshi. Ongera ugerageze nyuma, cyangwa usabe kode nshya.",
+    CLOSED: "Iki kibazo cyafunzwe. Tanga ikindi kibazo niba ukeneye ubundi bufasha.",
+    VALIDATION: "Genzura ahagaragajwe.",
+    NETWORK: "Nta internet. Genzura umuyoboro wawe wongere ugerageze.",
+  },
+  rules: RULES_RW,
+};
+
+export const TEXT: Record<Lang, DeskText> = { en: EN, rw: RW };
+
+/** Server message by code, in the parent's language (unknown codes keep the server's text). */
+export const errorText = (t: DeskText, err: { code?: string; message?: string } | null | undefined, fallback: string) =>
+  (err?.code && t.errors[err.code]) || (err && !err.code && !err.message ? t.errors.NETWORK : null) || err?.message || fallback;
+
+/** A history line the server wrote ("Received.") in the parent's language. */
+export const systemText = (t: DeskText, text: string | null) => {
+  if (!text) return text;
+  if (t.system[text]) return t.system[text];
+  const auto = /^Closed automatically (\d+) days after it was resolved\.$/.exec(text);
+  return auto ? t.autoClosed(auto[1]) : text;
+};
+
+// ---------------------------------------------------------------------------
+// Context
+// ---------------------------------------------------------------------------
+
+export function guessLang(): Lang {
+  try {
+    const saved = localStorage.getItem(STORE_KEY);
+    if (saved === "en" || saved === "rw") return saved;
+  } catch {
+    /* private mode */
+  }
+  try {
+    if ((navigator.languages ?? [navigator.language]).some((l) => l?.toLowerCase().startsWith("rw"))) return "rw";
+  } catch {
+    /* no navigator */
+  }
+  return "en";
+}
+
+const Ctx = createContext<{ lang: Lang; t: DeskText; setLang: (l: Lang) => void }>({ lang: "en", t: EN, setLang: () => undefined });
+
+export const DeskLangProvider: React.FC<{ children: React.ReactNode; initial?: Lang }> = ({ children, initial }) => {
+  const [lang, setLangState] = useState<Lang>(() => initial ?? guessLang());
+  const setLang = useCallback((l: Lang) => {
+    setLangState(l);
+    try {
+      localStorage.setItem(STORE_KEY, l);
+    } catch {
+      /* private mode */
+    }
+  }, []);
+  useEffect(() => {
+    const prev = document.documentElement.lang;
+    document.documentElement.lang = lang;
+    return () => {
+      document.documentElement.lang = prev;
+    };
+  }, [lang]);
+  const value = useMemo(() => ({ lang, t: TEXT[lang], setLang }), [lang, setLang]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+};
+
+export const useDeskText = () => useContext(Ctx);
+
+/** EN | RW switch. `light` on the blue rail. */
+export const LangSwitch: React.FC<{ light?: boolean; className?: string }> = ({ light, className }) => {
+  const { lang, setLang, t } = useDeskText();
+  return (
+    <div role="radiogroup" aria-label={t.switchTo} className={cx("inline-flex items-center rounded-full p-0.5 text-xs font-semibold", light ? "bg-white/15" : "bg-slate-100 dark:bg-gray-800", className)}>
+      {(["en", "rw"] as const).map((l) => {
+        const on = l === lang;
+        return (
+          <button
+            key={l}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            lang={l}
+            title={TEXT[l].lang}
+            onClick={() => setLang(l)}
+            className={cx(
+              "rounded-full px-2.5 py-1 transition-colors focus:outline-none focus-visible:ring-2",
+              light ? "focus-visible:ring-white/70" : "focus-visible:ring-blue-500",
+              on ? (light ? "bg-white text-blue-700" : "bg-blue-600 text-white") : light ? "text-white hover:bg-white/10" : "text-slate-600 hover:text-blue-700 dark:text-gray-300",
+            )}
+          >
+            {TEXT[l].langShort}
+          </button>
+        );
+      })}
+    </div>
+  );
+};

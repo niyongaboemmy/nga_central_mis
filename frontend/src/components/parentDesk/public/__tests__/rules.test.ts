@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkDescription, checkEmail, checkName, checkPhone, countryFromNumber, countryOptions, DEFAULT_LIMITS, emailSuggestion, formatPhone } from "../rules";
+import { checkDescription, checkEmail, checkName, checkPhone, countryFromNumber, countryOptions, DEFAULT_LIMITS, e164Of, emailSuggestion, expectedDigits, formatPhone, internationalPhone, nationalDigits, phoneComplete, phoneExample } from "../rules";
+import { TEXT } from "../i18n";
 
 /** The same rules as backend/src/services/parentDesk/validate.ts. */
 describe("parent form rules", () => {
@@ -8,17 +9,43 @@ describe("parent form rules", () => {
     expect(checkPhone("0712 345 678", "KE").e164).toBe("+254712345678");
     expect(checkPhone("07400 123456", "GB").e164).toBe("+447400123456");
     expect(checkPhone("06 12 34 56 78", "FR").e164).toBe("+33612345678");
-    expect(checkPhone("0788 12", "RW").error).toMatch(/valid mobile/);
-    expect(checkPhone("0252 123 456", "RW").error).toMatch(/valid mobile/); // landline
+    expect(checkPhone("788 123 456", "RW")).toEqual({ error: null, e164: "+250788123456" });
+    expect(checkPhone("0788 12", "RW", undefined, "Rwanda").error).toBe("Too short: Rwanda mobile numbers have 9 digits after the code.");
+    expect(checkPhone("252 123 456", "RW", undefined, "Rwanda").error).toBe("Rwanda mobile numbers start with 7."); // landline
     expect(checkPhone("+254712345678", "RW").error).toMatch(/another country/);
     expect(checkPhone("", "RW").error).toMatch(/needed/);
   });
 
   it("formats as typed and spots a number's own country", () => {
-    expect(formatPhone("0788123456", "RW")).toBe("0788 123 456");
+    expect(formatPhone("0788123456", "RW")).toBe("788 123 456");
     expect(countryFromNumber("+254 712 345 678", "RW")).toBe("KE");
     expect(countryFromNumber("+250 788", "RW")).toBeNull();
     expect(countryFromNumber("0788", "RW")).toBeNull();
+  });
+
+  it("keeps only the digits after the country code, whatever is typed or pasted", () => {
+    expect(expectedDigits("RW")).toBe(9);
+    expect(phoneExample("RW")).toBe("788 123 456");
+    for (const typed of ["0788123456", "788123456", "+250 788 123 456", "250788123456", "00250788123456", "0788 123 456"]) {
+      expect(nationalDigits(typed, "RW")).toBe("788123456");
+    }
+    expect(formatPhone("7881234567777", "RW")).toBe("788 123 456"); // never longer than the country allows
+    expect(formatPhone("78812", "RW")).toBe("788 12");
+    expect(phoneComplete("788 12", "RW")).toBe(false);
+    expect(phoneComplete("788 123 456", "RW")).toBe(true);
+    expect(e164Of("788 123 456", "RW")).toBe("+250788123456");
+    expect(internationalPhone("788 123 456", "RW")).toBe("+250 788 123 456");
+    expect(formatPhone("0712345678", "KE")).toBe("712 345678");
+    expect(checkPhone("712 345678", "KE").e164).toBe("+254712345678");
+  });
+
+  it("speaks Kinyarwanda", () => {
+    const rw = TEXT.rw.rules;
+    expect(checkPhone("", "RW", rw).error).toBe(rw.phoneNeeded);
+    expect(checkPhone("788 12", "RW", rw, "Rwanda").error).toBe("Ni ngufi: nimero zo muri Rwanda zigira imibare 9 nyuma ya kode.");
+    expect(checkName("", 3, 120, true, rw)).toBe("Andika amazina yawe.");
+    expect(checkEmail("x@", rw)).toBe(rw.emailWrong);
+    expect(checkDescription("too short", DEFAULT_LIMITS, rw)).toBe(rw.tellMore(20));
   });
 
   it("lists the region's countries first", () => {

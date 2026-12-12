@@ -10,6 +10,7 @@ import { AmashuriMark } from "../../brand/AmashuriLogo";
 import ThemeToggle from "../../ui/ThemeToggle";
 import { useMotion } from "../../../design/motion";
 import { Shake } from "../../tenantMgmt/register/fields";
+import { LangSwitch, useDeskText } from "./i18n";
 
 export const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(" ");
 
@@ -46,15 +47,16 @@ export const Field: React.FC<{
   const id = useId();
   const msgId = `${id}-msg`;
   const m = useMotion();
+  const { t } = useDeskText();
   return (
     <div className={className}>
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <label htmlFor={id} className="flex items-center gap-1.5 text-sm font-medium text-slate-800 dark:text-gray-100">
           {label}
-          {optional && <span className="text-xs font-normal text-slate-500 dark:text-gray-400">optional</span>}
+          {optional && <span className="text-xs font-normal text-slate-500 dark:text-gray-400">{t.optional}</span>}
           <AnimatePresence>
             {ok && !error && (
-              <motion.span {...m("check")} className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-white" aria-label="Looks good">
+              <motion.span {...m("check")} className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-white" aria-label={t.looksGood}>
                 <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
               </motion.span>
             )}
@@ -82,6 +84,7 @@ export const Field: React.FC<{
 /** "34 / 120": grey, then blue once long enough, red past the limit. */
 export const Counter: React.FC<{ value: string; min: number; max: number }> = ({ value, min, max }) => {
   const n = value.trim().length;
+  const { t } = useDeskText();
   return (
     <span
       aria-live="polite"
@@ -90,7 +93,7 @@ export const Counter: React.FC<{ value: string; min: number; max: number }> = ({
         n > max ? "font-semibold text-red-600 dark:text-red-400" : n >= min ? "text-blue-600 dark:text-blue-400" : "text-slate-400 dark:text-gray-500",
       )}
     >
-      {n < min && n > 0 ? `${min - n} more` : `${n} / ${max}`}
+      {n < min && n > 0 ? t.more(min - n) : `${n.toLocaleString("en")} / ${max.toLocaleString("en")}`}
     </span>
   );
 };
@@ -147,37 +150,49 @@ export function Pills<T extends string>({
 }
 
 /** The frame of every public page: brand on the left (desktop) or the top (phones). */
-export const PublicFrame: React.FC<{ rail?: React.ReactNode; top?: React.ReactNode; children: React.ReactNode }> = ({ rail, top, children }) => (
+export const PublicFrame: React.FC<{ rail?: React.ReactNode; top?: React.ReactNode; children: React.ReactNode }> = ({ rail, top, children }) => {
+  const { t } = useDeskText();
+  return (
   <div className="min-h-[100dvh] bg-slate-50 text-slate-900 dark:bg-gray-950 dark:text-white lg:h-[100dvh] lg:overflow-hidden">
     <div className="mx-auto flex min-h-[100dvh] max-w-7xl flex-col lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-6 lg:p-6 xl:grid-cols-[340px_minmax(0,1fr)]">
       <aside className="hidden min-h-0 flex-col rounded-2xl bg-blue-600 p-6 text-white lg:flex">
-        <BrandLink light />
+        <div className="flex items-center justify-between gap-3">
+          <BrandLink light />
+          <LangSwitch light />
+        </div>
         <div className="mt-8 min-h-0 flex-1">{rail}</div>
         <div className="mt-6 flex items-center justify-between text-xs text-blue-100">
-          <span>Private: only the schools you choose see this.</span>
+          <span>{t.privateNote}</span>
         </div>
       </aside>
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-gray-800 dark:bg-gray-950/95 lg:hidden">
         <div className="flex items-center justify-between gap-3">
           <BrandLink />
-          <ThemeToggle />
+          <div className="flex items-center gap-2">
+            <LangSwitch />
+            <ThemeToggle />
+          </div>
         </div>
         {top}
       </header>
       <main className="flex min-h-0 flex-1 flex-col">{children}</main>
     </div>
   </div>
-);
+  );
+};
 
-export const BrandLink: React.FC<{ light?: boolean }> = ({ light }) => (
+export const BrandLink: React.FC<{ light?: boolean }> = ({ light }) => {
+  const { t } = useDeskText();
+  return (
   <Link to="/parents" className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 rounded-full">
     <AmashuriMark size={36} className={cx("shrink-0", light && "rounded-[10px] ring-2 ring-white/30")} />
     <span className="leading-tight">
-      <span className={cx("block text-[15px] font-semibold", light ? "text-white" : "text-slate-900 dark:text-white")}>Parent Help Desk</span>
-      <span className={cx("block text-xs", light ? "text-blue-100" : "text-slate-500 dark:text-gray-400")}>by Amashuri</span>
+      <span className={cx("block text-[15px] font-semibold", light ? "text-white" : "text-slate-900 dark:text-white")}>{t.desk}</span>
+      <span className={cx("block text-xs", light ? "text-blue-100" : "text-slate-500 dark:text-gray-400")}>{t.by}</span>
     </span>
   </Link>
-);
+  );
+};
 
 /** The white card the steps live in: header, a body that fills the height, footer. */
 export const StepCard: React.FC<{ title: string; kicker?: string; aside?: React.ReactNode; footer?: React.ReactNode; children: React.ReactNode; bodyRef?: React.Ref<HTMLDivElement> }> = ({
