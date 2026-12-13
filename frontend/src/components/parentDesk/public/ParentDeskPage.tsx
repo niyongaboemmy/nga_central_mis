@@ -81,6 +81,15 @@ interface Draft {
   subject: string;
   description: string;
   proposedSolution: string;
+  /** More concerns: same parent and children (owner 2026-12-13). */
+  moreConcerns: ConcernDraft[];
+}
+
+interface ConcernDraft {
+  category: string;
+  subject: string;
+  description: string;
+  proposedSolution: string;
 }
 
 const DRAFT_KEY = "amashuri.parentDesk.draft";
@@ -97,6 +106,7 @@ const emptyDraft = (): Draft => ({
   subject: "",
   description: "",
   proposedSolution: "",
+  moreConcerns: [],
 });
 const loadDraft = (): Draft => {
   try {
@@ -115,7 +125,7 @@ const loadDraft = (): Draft => {
 
 /** Which step owns a field the server rejected. */
 const stepOfField = (f: string): StepKey =>
-  f === "schools" ? "schools" : f.startsWith("students") ? "children" : ["category", "subject", "description", "proposedSolution"].includes(f) ? "concern" : f === "consent" ? "send" : "you";
+  f === "schools" ? "schools" : f.startsWith("students") ? "children" : ["category", "subject", "description", "proposedSolution"].includes(f) ? "concern" : f === "consent" || f.startsWith("moreConcerns") ? "send" : "you";
 
 function errorsOf(step: StepKey, d: Draft, cfg: DeskConfig | null, t: DeskText, countryName: string): Record<string, string> {
   const l = cfg?.limits ?? DEFAULT_LIMITS;
@@ -497,6 +507,9 @@ const ParentDeskForm: React.FC = () => {
             {step === "send" && (
               <StepSend
                 draft={draft}
+                set={set}
+                errorFor={errorFor}
+                clearError={(k) => setServerErrors((e) => Object.fromEntries(Object.entries(e).filter(([f]) => !f.startsWith(k))))}
                 picked={picked}
                 cfg={cfg}
                 consent={consent}
@@ -1081,9 +1094,39 @@ const StepSend: React.FC<{
   consentError: string | null;
   onCaptcha: (t: string | null) => void;
   edit: (s: StepKey) => void;
-}> = ({ draft, picked, cfg, consent, setConsent, consentError, onCaptcha, edit }) => {
+  set: StepProps["set"];
+  errorFor: (k: string) => string | null;
+  clearError: (prefix: string) => void;
+}> = ({ draft, picked, cfg, consent, setConsent, consentError, onCaptcha, edit, set, errorFor, clearError }) => {
   const { t, lang } = useDeskText();
+  const { showToast } = useToast();
   const cat = cfg.categories.find((c) => c.key === draft.category);
+  const more = draft.moreConcerns ?? [];
+  const maxConcerns = cfg.limits.maxConcerns ?? 5;
+  const total = 1 + more.length;
+  const anyUrgent = [draft.category, ...more.map((m) => m.category)].some((k) => cfg.categories.find((c) => c.key === k)?.urgent);
+  const [sheet, setSheet] = useState<number | "new" | null>(null);
+  const kidNames = draft.students.map((s) => cleanLine(s.name)).join(", ");
+  const saveConcern = (c: ConcernDraft) => {
+    if (sheet === "new") {
+      set("moreConcerns", [...more, c]);
+      showToast(t.concernAdded, "success");
+    } else if (typeof sheet === "number") {
+      set("moreConcerns", more.map((m, j) => (j === sheet ? c : m)));
+      clearError(`moreConcerns.${sheet}.`);
+    }
+    clearError("moreConcerns");
+    setSheet(null);
+  };
+  const removeConcern = (i: number) => {
+    set("moreConcerns", more.filter((_, j) => j !== i));
+    clearError("moreConcerns");
+    showToast(t.concernRemoved, "info");
+  };
+  const catLabel = (key: string) => {
+    const c = cfg.categories.find((x) => x.key === key);
+    return c ? (t.categories[c.key] ?? c.label) : t.concern;
+  };
   const country = countryOptions(lang).find((c) => c.code === draft.phoneCountry);
   const childrenOf = (slug: string) => draft.students.filter((s) => (picked.length === 1 ? true : s.school === slug)).map((s) => cleanLine(s.name));
   const EditBtn: React.FC<{ to: StepKey; label: string }> = ({ to, label }) => (
@@ -1094,20 +1137,74 @@ const StepSend: React.FC<{
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="space-y-3">
-        <div className="rounded-2xl border border-slate-200 p-4 dark:border-gray-700">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">{cat ? (t.categories[cat.key] ?? cat.label) : t.concern}</p>
-            <EditBtn to="concern" label={t.steps.concern.label} />
+        <section className="rounded-2xl border border-slate-200 p-4 dark:border-gray-700" aria-label={t.concernsTitle(total)}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">{t.concernsTitle(total)}</p>
+            {total < maxConcerns && (
+              <button
+                type="button"
+                onClick={() => setSheet("new")}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-500/10"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden /> {t.addConcern}
+              </button>
+            )}
           </div>
-          <p className="mt-1 font-semibold">{cleanLine(draft.subject)}</p>
-          <p className="mt-1 line-clamp-3 whitespace-pre-line text-sm text-slate-600 dark:text-gray-300">{draft.description.trim()}</p>
-          {!!draft.proposedSolution?.trim() && (
-            <p className="mt-2 line-clamp-2 whitespace-pre-line text-sm text-slate-600 dark:text-gray-300">
-              <span className="font-semibold text-slate-800 dark:text-gray-100">{t.solutionLabel}: </span>
-              {draft.proposedSolution.trim()}
+          <ul className="mt-2 divide-y divide-slate-100 dark:divide-gray-800">
+            <ConcernRow
+              n={total > 1 ? 1 : null}
+              topic={cat ? (t.categories[cat.key] ?? cat.label) : t.concern}
+              c={draft}
+              onEdit={() => edit("concern")}
+            />
+            <AnimatePresence initial={false}>
+              {more.map((m, i) => {
+                const err = ["category", "subject", "description", "proposedSolution"].map((f) => errorFor(`moreConcerns.${i}.${f}`)).find(Boolean) ?? null;
+                return (
+                  <ConcernRow
+                    key={`${i}-${m.subject}`}
+                    n={i + 2}
+                    topic={catLabel(m.category)}
+                    c={m}
+                    error={err}
+                    onEdit={() => setSheet(i)}
+                    onRemove={() => removeConcern(i)}
+                  />
+                );
+              })}
+            </AnimatePresence>
+          </ul>
+          {errorFor("moreConcerns") && (
+            <p role="alert" className="mt-2 text-xs font-medium text-red-600 dark:text-red-400">
+              {errorFor("moreConcerns")}
             </p>
           )}
-        </div>
+          {total === 1 && (
+            <button
+              type="button"
+              onClick={() => setSheet("new")}
+              className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-dashed border-slate-300 px-3 py-2.5 text-left text-sm transition-colors hover:border-blue-400 hover:bg-blue-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-700 dark:hover:bg-blue-500/5"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200">
+                <Plus className="h-4 w-4" aria-hidden />
+              </span>
+              <span className="min-w-0">
+                <span className="block font-semibold text-slate-800 dark:text-gray-100">{t.addConcern}</span>
+                <span className="block text-xs text-slate-500 dark:text-gray-400">{t.sameDetails(kidNames)}</span>
+              </span>
+            </button>
+          )}
+          {total > 1 && picked.length > 1 && <p className="mt-2 text-xs text-slate-500 dark:text-gray-400">{t.totalCases(total * picked.length)}</p>}
+        </section>
+        <ConcernSheet
+          open={sheet !== null}
+          initial={typeof sheet === "number" ? more[sheet] : null}
+          taken={[draft.subject, ...more.filter((_, j) => j !== sheet).map((m) => m.subject)]}
+          who={kidNames}
+          cfg={cfg}
+          onClose={() => setSheet(null)}
+          onSave={saveConcern}
+        />
         <div className="rounded-2xl border border-slate-200 p-4 dark:border-gray-700">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">{t.from}</p>
@@ -1143,7 +1240,7 @@ const StepSend: React.FC<{
       </div>
       <div className="flex flex-col gap-4">
         <ol className="space-y-3 rounded-2xl bg-blue-50 p-4 text-sm text-blue-950 dark:bg-blue-500/10 dark:text-blue-50">
-          {[t.after1, cat?.urgent ? t.after2Urgent : t.after2, t.after3].map((line, i) => (
+          {[t.after1, anyUrgent ? t.after2Urgent : t.after2, t.after3].map((line, i) => (
             <li key={i} className="flex gap-2.5">
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-[11px] font-semibold text-white">{i + 1}</span>
               {line}
@@ -1175,6 +1272,121 @@ const StepSend: React.FC<{
         {cfg.captcha.provider && cfg.captcha.siteKey && <Captcha provider={cfg.captcha.provider} siteKey={cfg.captcha.siteKey} onToken={onCaptcha} />}
       </div>
     </div>
+  );
+};
+
+/** One concern on the review step: topic, title, a line of what happened and the suggestion. */
+const ConcernRow: React.FC<{ n: number | null; topic: string; c: ConcernDraft | Draft; error?: string | null; onEdit: () => void; onRemove?: () => void }> = ({ n, topic, c, error, onEdit, onRemove }) => {
+  const { t } = useDeskText();
+  const title = cleanLine(c.subject);
+  return (
+    <motion.li layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} className="flex items-start gap-2 py-2.5 first:pt-1 last:pb-0">
+      {n !== null && (
+        <span className={cx("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold", error ? "bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-300" : "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200")}>{n}</span>
+      )}
+      <button type="button" onClick={onEdit} aria-label={t.editConcern(title)} className="min-w-0 flex-1 rounded-2xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+        <span className="block text-xs text-slate-500 dark:text-gray-400">{topic}</span>
+        <span className="block font-semibold leading-snug [overflow-wrap:anywhere]">{title}</span>
+        <span className="mt-0.5 line-clamp-2 block whitespace-pre-line text-sm text-slate-600 dark:text-gray-300">{c.description.trim()}</span>
+        {!!c.proposedSolution?.trim() && (
+          <span className="mt-1 line-clamp-1 block text-sm text-slate-600 dark:text-gray-300">
+            <span className="font-semibold text-slate-800 dark:text-gray-100">{t.solutionLabel}: </span>
+            {c.proposedSolution.trim()}
+          </span>
+        )}
+        {error && <span className="mt-0.5 block text-xs font-medium text-red-600 dark:text-red-400">{error}</span>}
+      </button>
+      <span className="flex shrink-0 items-center">
+        <button type="button" onClick={onEdit} className="rounded-full px-2 py-0.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-500/10" aria-hidden tabIndex={-1}>
+          {t.edit}
+        </button>
+        {onRemove && (
+          <button type="button" className={btn.icon} aria-label={t.removeConcern(title)} onClick={onRemove}>
+            <Trash2 className="h-4 w-4" aria-hidden />
+          </button>
+        )}
+      </span>
+    </motion.li>
+  );
+};
+
+/** Add or edit an extra concern in a sheet: the same four fields as the Concern step. */
+const ConcernSheet: React.FC<{ open: boolean; initial: ConcernDraft | null; taken: string[]; who: string; cfg: DeskConfig; onClose: () => void; onSave: (c: ConcernDraft) => void }> = ({ open, initial, taken, who, cfg, onClose, onSave }) => {
+  const { t } = useDeskText();
+  const m = t.rules;
+  const l = cfg.limits;
+  const [c, setC] = useState<ConcernDraft>({ category: "", subject: "", description: "", proposedSolution: "" });
+  const [tried, setTried] = useState(false);
+  const titleRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) {
+      setC(initial ?? { category: "", subject: "", description: "", proposedSolution: "" });
+      setTried(false);
+    }
+  }, [open, initial]);
+  const errs: Record<string, string | null> = {
+    category: c.category ? null : t.pickCategory,
+    subject: checkSubject(c.subject, l, m) || (taken.some((x) => cleanLine(x).toLowerCase() === cleanLine(c.subject).toLowerCase()) ? t.titleTwice : null),
+    description: checkDescription(c.description, l, m),
+    proposedSolution: checkSolution(c.proposedSolution, l, m),
+  };
+  const err = (k: string) => (tried ? errs[k] : null);
+  const ok = (k: string) => !!(c as any)[k]?.trim?.() && !errs[k];
+  const up = (k: keyof ConcernDraft, v: string) => setC((x) => ({ ...x, [k]: v }));
+  const save = () => {
+    setTried(true);
+    if (Object.values(errs).some(Boolean)) return;
+    onSave({ ...c, subject: cleanLine(c.subject), description: c.description.trim(), proposedSolution: c.proposedSolution.trim() });
+  };
+  const cat = cfg.categories.find((x) => x.key === c.category);
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={initial ? t.editConcernTitle : t.addConcernTitle}
+      closeLabel={t.close}
+      initialFocus={titleRef as React.RefObject<HTMLElement>}
+      footer={
+        <>
+          <button type="button" className={cx(btn.ghost, "w-full sm:w-auto")} onClick={onClose}>
+            {t.cancel}
+          </button>
+          <button type="button" className={cx(btn.primary, "w-full py-3 sm:w-auto sm:py-2.5")} onClick={save}>
+            <Check className="h-4 w-4" aria-hidden /> {initial ? t.save : t.add}
+          </button>
+        </>
+      }
+    >
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <p className="rounded-2xl bg-blue-50 px-3 py-2 text-xs text-blue-900 dark:bg-blue-500/10 dark:text-blue-100">{t.sameDetails(who)}</p>
+        <Field label={t.about} error={err("category")} ok={!!c.category}>
+          {(id, d) => <CategorySelect id={id} describedBy={d} categories={cfg.categories} icons={CATEGORY_ICONS} value={c.category} error={err("category")} onChange={(k) => up("category", k)} onBlur={() => {}} />}
+        </Field>
+        {cat?.urgent && <p className="rounded-2xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-500/10 dark:text-blue-100">{t.urgentNote}</p>}
+        <Field label={t.title} error={err("subject")} ok={ok("subject")} counter={<Counter value={c.subject} min={l.subjectMin} max={l.subjectMax} />}>
+          {(id, d) => (
+            <input ref={titleRef} id={id} aria-describedby={d} aria-invalid={!!err("subject")} value={c.subject} onChange={(e) => up("subject", e.target.value)} placeholder={t.titlePh} maxLength={l.subjectMax + 20} className={input(err("subject"), ok("subject"))} />
+          )}
+        </Field>
+        <Field label={t.what} error={err("description")} ok={ok("description")} counter={<Counter value={c.description} min={l.descriptionMin} max={l.descriptionMax} />} hint={t.whatHint}>
+          {(id, d) => (
+            <textarea id={id} aria-describedby={d} aria-invalid={!!err("description")} value={c.description} onChange={(e) => up("description", e.target.value)} rows={5} maxLength={l.descriptionMax + 50} placeholder={t.whatPh} className={cx(input(err("description"), ok("description")), "min-h-[120px] resize-y")} />
+          )}
+        </Field>
+        <Field label={t.solution} optional error={err("proposedSolution")} ok={ok("proposedSolution")} hint={t.solutionHint}>
+          {(id, d) => (
+            <textarea id={id} aria-describedby={d} aria-invalid={!!err("proposedSolution")} value={c.proposedSolution} onChange={(e) => up("proposedSolution", e.target.value)} rows={2} maxLength={(l.solutionMax ?? 5_000) + 50} placeholder={t.solutionPh} className={cx(input(err("proposedSolution"), ok("proposedSolution")), "min-h-[72px] resize-y")} />
+          )}
+        </Field>
+        <button type="submit" hidden aria-hidden tabIndex={-1} />
+      </form>
+    </Sheet>
   );
 };
 

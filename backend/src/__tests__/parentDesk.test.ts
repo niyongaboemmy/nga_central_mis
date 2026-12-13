@@ -325,6 +325,52 @@ describe("one concern, two schools (D3)", () => {
   });
 });
 
+describe("several concerns in one submission", () => {
+  it("sends several concerns at once: every concern to every school, same parent and children, one code and one e-mail", async () => {
+    sent.length = 0;
+    const r = await request(app)
+      .post("/parent-desk/cases")
+      .send(
+        form({
+          schools: [primary.slug, school.slug],
+          students: [
+            { name: "Keza Ineza", school: primary.slug },
+            { name: "Ganza Mugisha", school: school.slug },
+          ],
+          moreConcerns: [{ category: "fees", subject: "School fees receipt missing", description: "I paid the second term fees on 2 December and got no receipt.", proposedSolution: "Send me the receipt by e-mail." }],
+        }),
+      );
+    expect(r.status).toBe(201);
+    expect(r.body.data.cases).toHaveLength(4);
+    const subjects = r.body.data.cases.map((c: any) => c.subject);
+    expect(subjects.filter((x: string) => x === "School fees receipt missing")).toHaveLength(2);
+    for (const c of r.body.data.cases) expect(c.students).toEqual(c.school.slug === primary.slug ? ["Keza Ineza"] : ["Ganza Mugisha"]);
+    const [rows] = await controlPool().query<any[]>("SELECT DISTINCT submission_id FROM ParentCase WHERE reference IN (?)", [r.body.data.cases.map((c: any) => c.reference)]);
+    expect(rows).toHaveLength(1);
+    const ack = sent.filter((m) => m.subject.startsWith("Received: 2 concerns"));
+    expect(ack).toHaveLength(1);
+    expect(ack[0].html).toContain("School fees receipt missing");
+    // One code opens all four.
+    const t = await request(app).post("/parent-desk/track").send({ reference: r.body.data.cases[0].reference, accessCode: r.body.data.accessCode });
+    expect(t.body.data.cases).toHaveLength(4);
+  });
+
+  it("checks every extra concern and refuses the same title twice or too many", async () => {
+    const bad = await request(app)
+      .post("/parent-desk/cases")
+      .send(form({ subject: "Same title here", moreConcerns: [{ category: "nope", subject: "Same title here", description: "short" }] }));
+    expect(bad.status).toBe(400);
+    expect(Object.keys(bad.body.fields).sort()).toEqual(["moreConcerns.0.category", "moreConcerns.0.description"]);
+    const twice = await request(app)
+      .post("/parent-desk/cases")
+      .send(form({ subject: "Same title here", moreConcerns: [{ category: "fees", subject: "same title HERE", description: "The receipt for the second term never came." }] }));
+    expect(twice.body.fields["moreConcerns.0.subject"]).toMatch(/same title/);
+    const many = Array.from({ length: 5 }, (_, i) => ({ category: "fees", subject: `Extra concern ${i}`, description: "The receipt for the second term never came." }));
+    const tooMany = await request(app).post("/parent-desk/cases").send(form({ moreConcerns: many }));
+    expect(tooMany.body.fields.moreConcerns).toMatch(/At most 5/);
+  });
+});
+
 describe("saved replies, sorting and the live connection", () => {
   let admin: { id: number; token: string };
   let viewer: { id: number; token: string };

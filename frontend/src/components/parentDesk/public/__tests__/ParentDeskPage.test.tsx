@@ -151,6 +151,64 @@ describe("Parent Help Desk form", () => {
     expect(toast).toHaveBeenCalledWith("Sent to 2 schools", "success");
   });
 
+  it("adds another concern on the review step with the same details and children", async () => {
+    desk.submit.mockResolvedValue({
+      accessCode: "123456",
+      receipt: { emailed: true, to: "marie@example.com" },
+      cases: [
+        { reference: "PHD-2026-00050", subject: "Missing maths mark", school: { slug: "lake-view", name: "Lake View Academy" }, students: ["Keza Ineza"], priority: "NORMAL", dueAt: "2026-12-15T10:00:00Z", handledBy: "SCHOOL" },
+        { reference: "PHD-2026-00051", subject: "Fees receipt missing", school: { slug: "lake-view", name: "Lake View Academy" }, students: ["Keza Ineza"], priority: "NORMAL", dueAt: "2026-12-15T10:00:00Z", handledBy: "SCHOOL" },
+      ],
+    });
+    sessionStorage.setItem(
+      "amashuri.parentDesk.draft",
+      JSON.stringify({
+        parentName: "Marie Uwase",
+        relationship: "MOTHER",
+        phoneCountry: "RW",
+        phone: "788123456",
+        email: "marie@example.com",
+        students: [{ name: "Keza Ineza", school: "" }],
+        category: "marks",
+        subject: "Missing maths mark",
+        description: "The report card shows no maths mark for term one.",
+      }),
+    );
+    renderAt("/parents/lake-view");
+    await screen.findByRole("checkbox", { name: /Lake View Academy/ });
+    for (let i = 0; i < 4; i++) {
+      cont();
+      await screen.findByText(`Step ${i + 2} of 5`);
+    }
+    fireEvent.click((await screen.findAllByRole("button", { name: /Add another concern/ }))[0]);
+    const sheet = await screen.findByRole("dialog", { name: "Another concern" });
+    expect(within(sheet).getByText(/Same details and children: Keza Ineza/)).toBeInTheDocument();
+    // Nothing filled in: every field says what is missing; the same title as the first is refused.
+    fireEvent.change(within(sheet).getByLabelText(/Title/), { target: { value: "missing maths mark" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Add$/ }));
+    expect(await within(sheet).findByText("Two concerns have the same title.")).toBeInTheDocument();
+    expect(within(sheet).getByText("Choose what it is about.")).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole("button", { name: /It is about/ }));
+    fireEvent.click(screen.getByRole("option", { name: /Fees & payments/ }));
+    fireEvent.change(within(sheet).getByLabelText(/Title/), { target: { value: "Fees receipt missing" } });
+    fireEvent.change(within(sheet).getByLabelText(/What happened/), { target: { value: "I paid the second term fees and got no receipt." } });
+    fireEvent.change(within(sheet).getByLabelText(/What would solve it/), { target: { value: "Send me the receipt." } });
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Add$/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("2 concerns")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Fees receipt missing" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
+    await waitFor(() => expect(desk.submit).toHaveBeenCalledTimes(1));
+    expect(desk.submit.mock.calls[0][0]).toMatchObject({
+      subject: "Missing maths mark",
+      students: [{ name: "Keza Ineza", school: "lake-view" }],
+      moreConcerns: [{ category: "fees", subject: "Fees receipt missing", description: "I paid the second term fees and got no receipt.", proposedSolution: "Send me the receipt." }],
+    });
+    // The done screen tells the cases apart by their title.
+    expect(await screen.findByText("Fees receipt missing")).toBeInTheDocument();
+  });
+
   it("starts with the school of a school's own link, and sends server field errors back to their step", async () => {
     desk.submit.mockRejectedValue(Object.assign(new Error("Please check the highlighted fields."), { code: "VALIDATION", status: 400, fields: { phone: "This isn't a valid mobile number for the country you picked." } }));
     sessionStorage.setItem(

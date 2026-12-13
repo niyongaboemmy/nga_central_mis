@@ -69,6 +69,10 @@ export const LIMITS = {
   /** "What would help?" is optional; when given, at least this long. */
   solutionMin: 5,
   solutionMax: 5_000,
+  /** Several concerns in one submission share the parent and children (owner 2026-12-13). */
+  maxConcerns: 5,
+  /** Concerns x schools: every pair is its own case. */
+  maxCases: 15,
   studentNameMin: 3,
   studentNameMax: 80,
   maxStudents: 8,

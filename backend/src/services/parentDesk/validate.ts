@@ -98,6 +98,36 @@ export interface SubmissionInput {
   subject: string;
   description: string;
   proposedSolution: string | null;
+  /** Every concern, the first one included (it is also spread on the top level). */
+  concerns: Concern[];
+}
+
+export interface Concern {
+  category: string;
+  subject: string;
+  description: string;
+  proposedSolution: string | null;
+}
+
+/** One concern's fields; errors go into `f` under `prefix` + field name. */
+function checkConcern(b: any, prefix: string, f: Record<string, string>): Concern | null {
+  const before = Object.keys(f).length;
+  const category = String(b.category ?? "");
+  if (!CATEGORIES.some((c) => c.key === category)) f[prefix + "category"] = "Choose what it is about.";
+  const subject = cleanLine(b.subject);
+  if (subject.length < LIMITS.subjectMin) f[prefix + "subject"] = `At least ${LIMITS.subjectMin} characters.`;
+  else if (subject.length > LIMITS.subjectMax) f[prefix + "subject"] = `At most ${LIMITS.subjectMax} characters.`;
+  const description = cleanText(b.description);
+  if (description.length < LIMITS.descriptionMin) f[prefix + "description"] = `Tell a little more: at least ${LIMITS.descriptionMin} characters.`;
+  else if (description.length > LIMITS.descriptionMax) f[prefix + "description"] = `At most ${LIMITS.descriptionMax} characters.`;
+  else if (looksLikeSpam(description)) f[prefix + "description"] = "Please describe the problem in your own words (no links).";
+  const proposedSolution = cleanText(b.proposedSolution ?? "");
+  if (proposedSolution) {
+    if (proposedSolution.length < LIMITS.solutionMin) f[prefix + "proposedSolution"] = `At least ${LIMITS.solutionMin} characters, or leave it empty.`;
+    else if (proposedSolution.length > LIMITS.solutionMax) f[prefix + "proposedSolution"] = `At most ${LIMITS.solutionMax} characters.`;
+    else if (looksLikeSpam(proposedSolution)) f[prefix + "proposedSolution"] = "Please write it in your own words (no links).";
+  }
+  return Object.keys(f).length === before ? { category, subject, description, proposedSolution: proposedSolution || null } : null;
 }
 
 export function validateSubmission(body: any): SubmissionInput {
@@ -147,21 +177,26 @@ export function validateSubmission(body: any): SubmissionInput {
     }
   }
 
-  const category = String(b.category ?? "");
-  if (!CATEGORIES.some((c) => c.key === category)) f.category = "Choose what it is about.";
-  const subject = cleanLine(b.subject);
-  if (subject.length < LIMITS.subjectMin) f.subject = `At least ${LIMITS.subjectMin} characters.`;
-  else if (subject.length > LIMITS.subjectMax) f.subject = `At most ${LIMITS.subjectMax} characters.`;
-  const description = cleanText(b.description);
-  if (description.length < LIMITS.descriptionMin) f.description = `Tell a little more: at least ${LIMITS.descriptionMin} characters.`;
-  else if (description.length > LIMITS.descriptionMax) f.description = `At most ${LIMITS.descriptionMax} characters.`;
-  else if (looksLikeSpam(description)) f.description = "Please describe the problem in your own words (no links).";
-
-  const proposedSolution = cleanText(b.proposedSolution ?? "");
-  if (proposedSolution) {
-    if (proposedSolution.length < LIMITS.solutionMin) f.proposedSolution = `At least ${LIMITS.solutionMin} characters, or leave it empty.`;
-    else if (proposedSolution.length > LIMITS.solutionMax) f.proposedSolution = `At most ${LIMITS.solutionMax} characters.`;
-    else if (looksLikeSpam(proposedSolution)) f.proposedSolution = "Please write it in your own words (no links).";
+  // The first concern is the form's own fields; more concerns come in `moreConcerns` and
+  // share the parent and children above. Errors on the extras are keyed moreConcerns.<i>.<field>.
+  const first = checkConcern(b, "", f);
+  const rawMore: any[] = Array.isArray(b.moreConcerns) ? b.moreConcerns : [];
+  const more: Concern[] = [];
+  if (rawMore.length > LIMITS.maxConcerns - 1) f.moreConcerns = `At most ${LIMITS.maxConcerns} concerns at once.`;
+  else
+    rawMore.forEach((m, i) => {
+      const c = checkConcern(m ?? {}, `moreConcerns.${i}.`, f);
+      if (c) more.push(c);
+    });
+  const concerns = [first, ...more].filter(Boolean) as Concern[];
+  const titles = new Set<string>();
+  concerns.forEach((c, i) => {
+    const k = c.subject.toLowerCase();
+    if (titles.has(k)) f[i === 0 ? "subject" : `moreConcerns.${i - 1}.subject`] = "Two concerns have the same title.";
+    titles.add(k);
+  });
+  if (!f.schools && !f.moreConcerns && concerns.length * schools.length > LIMITS.maxCases) {
+    f.moreConcerns = `Too many at once: ${concerns.length} concerns for ${schools.length} schools. Send the rest separately.`;
   }
 
   if (b.consent !== true) f.consent = "Please agree so the school may use these details.";
@@ -178,9 +213,7 @@ export function validateSubmission(body: any): SubmissionInput {
     contactPref: contactPref as SubmissionInput["contactPref"],
     language: language as SubmissionInput["language"],
     students,
-    category,
-    subject,
-    description,
-    proposedSolution: proposedSolution || null,
+    ...first!,
+    concerns,
   };
 }

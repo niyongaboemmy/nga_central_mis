@@ -42,6 +42,7 @@ export interface DeskLimits {
   studentNameMax: number;
   maxStudents: number;
   maxSchools: number;
+  maxConcerns?: number;
   replyMax: number;
   noteMax: number;
   resolutionMax: number;
@@ -72,13 +73,23 @@ export interface SubmissionBody {
   description: string;
   /** Optional: what the parent thinks would solve it. */
   proposedSolution?: string;
+  /** More concerns sent at once; they share the parent and the children above. */
+  moreConcerns?: ConcernBody[];
   consent: boolean;
   captchaToken?: string;
   website?: string;
 }
 
+export interface ConcernBody {
+  category: string;
+  subject: string;
+  description: string;
+  proposedSolution?: string;
+}
+
 export interface SubmittedCase {
   reference: string;
+  subject?: string;
   school: { slug: string; name: string };
   students: string[];
   priority: Priority;
@@ -222,7 +233,7 @@ export interface CaseDetailView extends Omit<CaseRowView, "students"> {
   students: Array<{ position: number; name: string; match: { id: number; name: string } | null }>;
   events: CaseEventView[];
   deliveryProblem: boolean;
-  siblings: Array<{ id: number; reference: string; status: CaseStatus; tid: number | null }>;
+  siblings: Array<{ id: number; reference: string; status: CaseStatus; tid: number | null; subject?: string }>;
   can: Record<CaseAction, boolean>;
   nextStatuses: CaseStatus[];
   replyStatuses: CaseStatus[];
