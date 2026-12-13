@@ -562,7 +562,7 @@ describe("permissions (D1) and the case lifecycle", () => {
     expect(a.status).toBe(200);
     expect(a.body.data.status).toBe("UNDER_REVIEW");
     // The parent hears that someone picked it up.
-    expect(sent.find((m) => m.subject === `The school is looking at your concern · ${ref}`)).toBeTruthy();
+    expect(sent.find((m) => m.subject === `The program is looking at your concern · ${ref}`)).toBeTruthy();
     const mine = await request(app).get("/school/parent-desk/cases").set(auth(teacher.token));
     expect(mine.body.data.cases.map((c: any) => c.id)).toEqual([id]);
     const d = await request(app).get(`/school/parent-desk/cases/${id}`).set(auth(teacher.token));

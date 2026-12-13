@@ -33,7 +33,7 @@ export const CATEGORIES: CategoryDef[] = [
   { key: "safety", label: "Child safety & wellbeing", priority: "URGENT", route: "SCHOOL", safety: true },
   { key: "staff", label: "Staff conduct", priority: "HIGH", route: "SCHOOL" },
   { key: "facilities", label: "Transport, meals & facilities", priority: "LOW", route: "SCHOOL" },
-  { key: "communication", label: "Communication with the school", priority: "NORMAL", route: "SCHOOL" },
+  { key: "communication", label: "Communication with the program", priority: "NORMAL", route: "SCHOOL" },
   { key: "app", label: "Amashuri app & sign-in", priority: "NORMAL", route: "AMASHURI" },
   { key: "other", label: "Something else", priority: "NORMAL", route: "SCHOOL" },
 ];

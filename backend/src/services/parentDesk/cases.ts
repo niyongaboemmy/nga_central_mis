@@ -247,7 +247,7 @@ export async function triage(a: DeskAccess, id: number, body: { priority?: unkno
   if (!["LOW", "NORMAL", "HIGH", "URGENT"].includes(pr)) throw new ParentDeskError(400, "VALIDATION", "Pick a priority.", { priority: "Pick a priority." });
   const cat = body.category ? String(body.category) : c.category;
   const def = categoryOf(cat);
-  if (!def || def.route !== "SCHOOL") throw new ParentDeskError(400, "VALIDATION", "Pick a school category.", { category: "Pick a school category." });
+  if (!def || def.route !== "SCHOOL") throw new ParentDeskError(400, "VALIDATION", "Pick a program category.", { category: "Pick a program category." });
   if (def.safety && !a.caps.safety) throw new ParentDeskError(403, "FORBIDDEN", "Only the safeguarding team can mark a case as child safety.");
   const priority: Priority = def.safety ? "URGENT" : pr;
   if (priority === c.priority && cat === c.category) return detail(a, c.case_id);
@@ -297,7 +297,7 @@ export async function returnToSchool(a: DeskAccess, id: number, body: { reason?:
 export async function matchStudent(a: DeskAccess, id: number, body: { position?: unknown; userId?: unknown }) {
   const c = await load(a, id);
   need(a, c, "match");
-  if (a.scope !== "SCHOOL") throw new ParentDeskError(403, "FORBIDDEN", "Matching is done by the school.");
+  if (a.scope !== "SCHOOL") throw new ParentDeskError(403, "FORBIDDEN", "Matching is done by the program.");
   const pos = Number(body.position);
   const to = body.userId === null ? null : Number(body.userId);
   const kids = (await studentsOf([c.case_id])).get(c.case_id) ?? [];
@@ -311,7 +311,7 @@ export async function matchStudent(a: DeskAccess, id: number, body: { position?:
 
 export async function studentSuggestions(a: DeskAccess, id: number, position: number) {
   const c = await load(a, id);
-  if (a.scope !== "SCHOOL" || !can(a, c, "match")) throw new ParentDeskError(403, "FORBIDDEN", "Matching is done by the school.");
+  if (a.scope !== "SCHOOL" || !can(a, c, "match")) throw new ParentDeskError(403, "FORBIDDEN", "Matching is done by the program.");
   const kid = ((await studentsOf([c.case_id])).get(c.case_id) ?? []).find((k) => k.position === position);
   if (!kid) throw new ParentDeskError(404, "NOT_FOUND", "That child isn't on this case.");
   return suggestStudents(kid.student_name);

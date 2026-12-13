@@ -91,7 +91,7 @@ const DeskSettings: React.FC = () => {
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="font-semibold">Take concerns from parents</p>
-            <p className="text-sm text-slate-500 dark:text-gray-400">When off, the school is not listed at amashuri.com/parents. Open cases stay here.</p>
+            <p className="text-sm text-slate-500 dark:text-gray-400">When off, the program is not listed at amashuri.com/parents. Open cases stay here.</p>
           </div>
           <Toggle on={form.enabled} set={(v) => setForm({ ...form, enabled: v })} label="Take concerns from parents" />
         </div>
@@ -103,7 +103,7 @@ const DeskSettings: React.FC = () => {
         </label>
         <label className="block">
           <span className="text-sm font-medium">Note for parents</span>
-          <span className="block text-xs text-slate-500 dark:text-gray-400">Shown when a parent picks your school. Optional, up to 300 characters.</span>
+          <span className="block text-xs text-slate-500 dark:text-gray-400">Shown when a parent picks your program. Optional, up to 300 characters.</span>
           <textarea rows={2} maxLength={300} value={form.introText ?? ""} onChange={(e) => setForm({ ...form, introText: e.target.value || null })} placeholder="e.g. For fees questions, include the receipt number." className={cx(field, "mt-1.5 resize-y")} />
           {errors.introText && <span className="mt-1 block text-xs text-red-600">{errors.introText}</span>}
         </label>
@@ -130,7 +130,7 @@ const DeskSettings: React.FC = () => {
       </section>
       <section className={cx(card, "p-5")}>
         <p className="font-semibold">Share with parents</p>
-        <p className="text-sm text-slate-500 dark:text-gray-400">Put the QR code on notices and report cards. It opens the form with your school picked.</p>
+        <p className="text-sm text-slate-500 dark:text-gray-400">Put the QR code on notices and report cards. It opens the form with your program picked.</p>
         <div className="mx-auto mt-4 w-48 rounded-2xl border border-slate-100 bg-white p-2" aria-label="QR code" dangerouslySetInnerHTML={{ __html: svg }} />
         <p className="mt-3 break-all rounded-xl bg-slate-50 px-3 py-2 text-center font-mono text-xs dark:bg-gray-900">{link}</p>
         <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -191,7 +191,7 @@ const SavedReplies: React.FC = () => {
         <div>
           <p className="font-semibold">Saved replies</p>
           <p className="text-sm text-slate-500 dark:text-gray-400">
-            Ready answers staff can insert and edit. Use {"{parent}"}, {"{children}"}, {"{reference}"} and {"{school}"}: they are filled in for each case.
+            Ready answers staff can insert and edit. Use {"{parent}"}, {"{children}"}, {"{reference}"} and {"{school}"} (the program's name): they are filled in for each case.
           </p>
         </div>
         <button type="button" className={btn.ghost} onClick={() => setEdit({ id: null, title: "", body: "" })}>
