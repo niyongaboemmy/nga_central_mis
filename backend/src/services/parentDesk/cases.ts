@@ -6,6 +6,7 @@
  * Access is by permission (decision D1) plus one case-level rule: the assignee of a case
  * may open and answer that case even without PARENT_DESK_VIEW.
  */
+import { mintOpenKey } from "./access";
 import { runWithTenant } from "../../vendor/nga-tenancy";
 import { getTenant, listTenants } from "../../tenancy/registry";
 import { platformAudit } from "../../tenancy/audit";
@@ -143,7 +144,7 @@ export async function messageParent(
   const from = c.route === "AMASHURI" || c.escalated_at ? `${name} · Amashuri` : name;
   heading = typeof heading === "function" ? heading(t, name) : heading;
   body = typeof body === "function" ? body(t, name) : body;
-  const html = parentEmailHtml({ schoolName: from, heading, text: body, reference: c.reference, button: t.open, lang: c.language });
+  const html = parentEmailHtml({ schoolName: from, heading, text: body, reference: c.reference, button: t.open, lang: c.language, openKey: await mintOpenKey(c.submission_id, c.case_id) });
   return deliverToParent(c, { kind, subject: `${heading} · ${c.reference}`, html, schoolName: name, linkToken: await tokenOf(c.case_id) }, eventId);
 }
 

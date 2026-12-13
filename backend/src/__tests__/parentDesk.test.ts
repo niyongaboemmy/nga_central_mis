@@ -403,6 +403,44 @@ describe("each child's grade", () => {
   });
 });
 
+describe("one-tap e-mail link and remembered browser", () => {
+  it("opens the cases from the e-mail link and a 30-day pass, replies with the pass, and a new code voids the pass", async () => {
+    sent.length = 0;
+    const r = await request(app).post("/parent-desk/cases").send(form());
+    expect(r.status).toBe(201);
+    const ref = r.body.data.cases[0].reference;
+    expect(r.body.data.pass).toMatch(/^[\w-]+\.[\w-]+$/);
+
+    // The e-mail button carries the key in the fragment; the code is not in the link.
+    const ack = sent.find((m) => m.subject.includes(ref))!;
+    const key = /\/parents\/track#k=([A-Za-z0-9_-]{32})/.exec(ack.html)?.[1];
+    expect(key).toBeTruthy();
+    expect(ack.html).not.toContain(`k=${r.body.data.accessCode}`);
+
+    const o = await request(app).post("/parent-desk/track/open").send({ key });
+    expect(o.status).toBe(200);
+    expect(o.body.data.focus).toBe(ref);
+    expect(o.body.data.cases[0].reference).toBe(ref);
+    const pass = o.body.data.pass;
+
+    const p = await request(app).post("/parent-desk/track/pass").send({ pass });
+    expect(p.status).toBe(200);
+    expect(p.body.data.cases[0].reference).toBe(ref);
+    const rep = await request(app).post("/parent-desk/track/reply").send({ pass, caseReference: ref, text: "Thank you, waiting for your answer." });
+    expect(rep.status).toBe(200);
+
+    expect((await request(app).post("/parent-desk/track/open").send({ key: "x".repeat(32) })).status).toBe(404);
+    expect((await request(app).post("/parent-desk/track/pass").send({ pass: pass.replace(/.$/, (c: string) => (c === "A" ? "B" : "A")) })).status).toBe(401);
+
+    // A new access code ends every remembered browser.
+    const [[row]] = await controlPool().query<any[]>("SELECT s.email_norm FROM ParentSubmission s JOIN ParentCase c ON c.submission_id = s.submission_id WHERE c.reference = ?", [ref]);
+    await request(app).post("/parent-desk/track/resend-code").send({ reference: ref, email: row.email_norm });
+    expect((await request(app).post("/parent-desk/track/pass").send({ pass })).status).toBe(401);
+    // The e-mail link itself still works (it is not the code).
+    expect((await request(app).post("/parent-desk/track/open").send({ key })).status).toBe(200);
+  });
+});
+
 describe("saved replies, sorting and the live connection", () => {
   let admin: { id: number; token: string };
   let viewer: { id: number; token: string };

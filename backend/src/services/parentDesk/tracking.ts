@@ -11,6 +11,7 @@ import { addEvent, CaseRow, casesOfSubmission, codeHash, eventsOf, exec, rows, s
 import { schoolName, listSchools } from "./directory";
 import { listTenants } from "../../tenancy/registry";
 import { notifyCentral, notifySchool } from "./notify";
+import { openByKey, openByPass, passFor } from "./access";
 
 const REF_RE = /^PHD-\d{4}-\d{5,}$/;
 const bad = () => new ParentDeskError(404, "NOT_FOUND", "That reference and code don't match. Check both and try again.");
@@ -93,13 +94,39 @@ export async function parentView(submissionId: number) {
   };
 }
 
-export async function track(reference: unknown, code: unknown) {
-  return parentView(await unlock(reference, code));
+/** The parent's cases plus a 30-day pass for this browser. */
+async function viewWithPass(submissionId: number) {
+  return { ...(await parentView(submissionId)), pass: await passFor(submissionId) };
 }
 
+export async function track(reference: unknown, code: unknown) {
+  return viewWithPass(await unlock(reference, code));
+}
+
+/** One-tap link from an e-mail: no reference or code. `focus` is the case the e-mail was about. */
+export async function trackByKey(key: unknown) {
+  const { submissionId, caseId } = await openByKey(key);
+  const view = await viewWithPass(submissionId);
+  const [c] = await rows<any>("SELECT reference FROM ParentCase WHERE case_id = ?", [caseId]);
+  return { ...view, focus: c ? String(c.reference) : null };
+}
+
+/** A remembered browser coming back. */
+export async function trackByPass(pass: unknown) {
+  return viewWithPass(await openByPass(pass));
+}
+
+export interface ParentAuth {
+  reference?: unknown;
+  accessCode?: unknown;
+  pass?: unknown;
+}
+const submissionOf = (a: ParentAuth) => (a.pass ? openByPass(a.pass) : unlock(a.reference, a.accessCode));
+
 /** The parent answers (or reopens a recently resolved case) from the tracking page. */
-export async function parentReply(reference: unknown, code: unknown, caseRef: unknown, text: unknown) {
-  const submissionId = await unlock(reference, code);
+export async function parentReply(auth: ParentAuth, caseRef: unknown, text: unknown) {
+  const reference = auth.reference;
+  const submissionId = await submissionOf(auth);
   const body = cleanText(text);
   if (body.length < 2) throw new ParentDeskError(400, "VALIDATION", "Write your reply.", { text: "Write your reply." });
   if (body.length > LIMITS.replyMax) throw new ParentDeskError(400, "VALIDATION", `At most ${LIMITS.replyMax} characters.`, { text: `At most ${LIMITS.replyMax} characters.` });
@@ -123,7 +150,7 @@ export async function parentReply(reference: unknown, code: unknown, caseRef: un
   } catch (err) {
     logger.warn("[parentDesk] reply notice failed", { err });
   }
-  return parentView(submissionId);
+  return viewWithPass(submissionId);
 }
 
 /** amashuri.com/p/<token> -> the reference to open the tracking page with. */

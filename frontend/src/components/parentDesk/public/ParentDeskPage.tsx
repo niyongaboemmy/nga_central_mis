@@ -49,7 +49,7 @@ import PhoneField from "./PhoneField";
 import DoneView from "./DoneView";
 import Sheet from "./Sheet";
 import CategorySelect from "./CategorySelect";
-import { Counter, Field, Pills, PublicFrame, Spin, StepCard, btn, cx, input } from "./ui";
+import { Counter, Field, Pills, PublicFrame, Spin, StepCard, btn, cx, input, passStore } from "./ui";
 
 type StepKey = "schools" | "you" | "children" | "concern" | "send";
 const STEPS: Array<{ key: StepKey }> = [{ key: "schools" }, { key: "you" }, { key: "children" }, { key: "concern" }, { key: "send" }];
@@ -321,6 +321,7 @@ const ParentDeskForm: React.FC = () => {
         website: honeypot || undefined,
       };
       const out = await publicDesk.submit(body);
+      passStore.set(out.pass);
       setDone(out);
       try {
         sessionStorage.removeItem(DRAFT_KEY);

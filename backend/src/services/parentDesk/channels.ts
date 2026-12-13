@@ -29,8 +29,11 @@ export const shortUrl = (token: string) => `${siteBase()}/p/${token}`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** One branded e-mail: school name on top, the text, a button to the tracking page. */
-export function parentEmailHtml(input: { schoolName: string; heading: string; text: string; reference?: string; button?: string; footer?: string; lang?: unknown }) {
-  const href = trackUrl(input.reference);
+/** The one-tap link: the key rides in the fragment, never sent to a server. */
+export const openUrl = (key: string) => `${siteBase()}/parents/track#k=${key}`;
+
+export function parentEmailHtml(input: { schoolName: string; heading: string; text: string; reference?: string; button?: string; footer?: string; lang?: unknown; openKey?: string }) {
+  const href = input.openKey ? openUrl(input.openKey) : trackUrl(input.reference);
   const t = parentText(input.lang);
   return `<div lang="${langOf(input.lang)}" style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:560px;margin:auto;padding:24px;color:#111827">
 <p style="margin:0 0 4px;font-size:13px;color:#4b5563">${esc(input.schoolName)} · ${esc(t.desk)}</p>
