@@ -355,7 +355,7 @@ const CaseDetail: React.FC<{
                       </span>
                     </p>
                     <p className="text-xs text-slate-500 dark:text-gray-400">
-                      to {scope === "PLATFORM" ? c.schoolName : "your school"} · {when(c.createdAt)}
+                      to {scope === "PLATFORM" ? c.schoolName : "your program"} · {when(c.createdAt)}
                       {!c.firstResponseAt && c.dueAt && ["RECEIVED", "UNDER_REVIEW", "IN_PROGRESS"].includes(c.status) && <> · first reply {dueText(c.dueAt)}</>}
                     </p>
                   </div>
@@ -377,7 +377,7 @@ const CaseDetail: React.FC<{
                   <p className="flex items-center gap-1.5 font-semibold">
                     <Link2 className="h-4 w-4" aria-hidden />{" "}
                     {c.siblings.every((s) => s.subject === c.subject)
-                      ? `Same parent, same concern, sent to ${c.siblings.length + 1} schools`
+                      ? `Same parent, same concern, sent to ${c.siblings.length + 1} programs`
                       : `Sent together: ${c.siblings.length + 1} cases from this parent`}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -613,7 +613,7 @@ const Actions: React.FC<{ c: CaseDetailView; scope: "SCHOOL" | "PLATFORM"; busy:
   const more: Array<{ key: Exclude<Panel, null>; label: string; icon: React.ElementType; danger?: boolean }> = [
     ...(c.can.triage ? [{ key: "triage" as const, label: "Priority & topic", icon: SlidersHorizontal }] : []),
     ...(c.can.escalate ? [{ key: "escalate" as const, label: "Escalate to Amashuri", icon: ArrowUpRight }] : []),
-    ...(scope === "PLATFORM" && c.can.returnToSchool ? [{ key: "return" as const, label: "Return to school", icon: Undo2 }] : []),
+    ...(scope === "PLATFORM" && c.can.returnToSchool ? [{ key: "return" as const, label: "Return to program", icon: Undo2 }] : []),
     ...(c.can.reject ? [{ key: "reject" as const, label: "Reject", icon: Ban, danger: true }] : []),
   ];
   useEffect(() => {
@@ -730,7 +730,7 @@ const PanelBody: React.FC<{
   const wrap = (children: React.ReactNode) => (
     <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-gray-700 dark:bg-gray-950/40">
       <div className="mb-2 flex items-center justify-between">
-        <p className="text-sm font-semibold">{{ assign: "Who handles it?", escalate: "Escalate to Amashuri", reject: "Reject this case", return: "Return to the school", triage: "Priority and topic" }[panel]}</p>
+        <p className="text-sm font-semibold">{{ assign: "Who handles it?", escalate: "Escalate to Amashuri", reject: "Reject this case", return: "Return to the program", triage: "Priority and topic" }[panel]}</p>
         <button type="button" className={btn.icon} aria-label="Close" onClick={close}>
           <X className="h-4 w-4" aria-hidden />
         </button>
@@ -769,7 +769,7 @@ const PanelBody: React.FC<{
         </button>
       </div>,
     );
-  const need = panel === "reject" ? "Why (the parent sees this unless it is spam)" : panel === "escalate" ? "Why Amashuri should step in" : "Note for the school";
+  const need = panel === "reject" ? "Why (the parent sees this unless it is spam)" : panel === "escalate" ? "Why Amashuri should step in" : "Note for the program";
   return wrap(
     <div className="space-y-2">
       {panel === "reject" && (
@@ -791,7 +791,7 @@ const PanelBody: React.FC<{
             void run(
               panel,
               panel === "reject" ? { action: "reject", reason: reason.trim(), kind } : panel === "escalate" ? { action: "escalate", reason: reason.trim() } : { action: "return", reason: reason.trim() },
-              panel === "reject" ? "Case rejected" : panel === "escalate" ? "Escalated to Amashuri" : "Returned to the school",
+              panel === "reject" ? "Case rejected" : panel === "escalate" ? "Escalated to Amashuri" : "Returned to the program",
             )
           }
         >
@@ -943,7 +943,7 @@ const Timeline: React.FC<{ c: CaseDetailView }> = ({ c }) => {
         {events.map((e) => {
           const isNote = e.kind === "NOTE";
           const fromParent = e.byKind === "PARENT";
-          const LABEL: Record<string, string> = { ASSIGN: "Assigned", TRIAGE: "Triaged", MATCH: "Roster match", DEESCALATE: "Returned to the school", ACK: "Acknowledged", NOTICE: "Notice" };
+          const LABEL: Record<string, string> = { ASSIGN: "Assigned", TRIAGE: "Triaged", MATCH: "Roster match", DEESCALATE: "Returned to the program", ACK: "Acknowledged", NOTICE: "Notice" };
           if (!e.text || ["STATUS", "ASSIGN", "TRIAGE", "MATCH", "ACK"].includes(e.kind))
             return (
               <li key={e.id} className="flex items-center gap-2 text-center text-xs text-slate-500 dark:text-gray-400">

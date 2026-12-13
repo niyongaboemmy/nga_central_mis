@@ -25,7 +25,7 @@ const EN = {
   track: "Track my case",
   open: "Open my case",
   footer: "You get this e-mail because you raised a concern on the Parent Help Desk.",
-  yourSchools: "Your schools",
+  yourSchools: "Your programs",
   orOpen: "Button not working? Open this link:",
   copyHint: "Tip: touch and hold a code to copy it. The blue button below opens your case without typing anything.",
   sentBy: "Sent by Amashuri",
@@ -35,10 +35,10 @@ const EN = {
   codeNote: (many: boolean) => `Keep it private. With a reference and this code you can follow ${many ? "every case" : "your case"} and reply on the tracking page.`,
   ackNext: (a: { urgent: boolean; amashuri: boolean }): string =>
     a.urgent
-      ? "Because it is about a child's safety, the school's safeguarding team was told at once. If a child is in danger now, call 116 (child helpline) or 112 (police)."
+      ? "Because it is about a child's safety, the program's safeguarding team was told at once. If a child is in danger now, call 116 (child helpline) or 112 (police)."
       : a.amashuri
         ? "Amashuri support will reply within 2 working days."
-        : "The school aims to reply within 2 school days. We will e-mail you each time there is news.",
+        : "The program aims to reply within 2 school days. We will e-mail you each time there is news.",
   codeIntro: "Here is your new access code. The old one no longer works.",
   casesWord: "Your cases",
   concernsCount: (n: number) => `${n} concerns`,
@@ -50,17 +50,17 @@ const EN = {
     `${a.many ? "Each one is its own case:" : "Your case:"}\n${a.lines}\n\n` +
     `Your access code: ${a.code}\nKeep it private. With a reference and this code you can follow ${a.many ? "every case" : "your case"} and reply on the tracking page.\n\n` +
     (a.urgent
-      ? "Because it is about a child's safety, the school's safeguarding team was told at once. If a child is in danger now, call 116 (child helpline) or 112 (police)."
+      ? "Because it is about a child's safety, the program's safeguarding team was told at once. If a child is in danger now, call 116 (child helpline) or 112 (police)."
       : a.amashuri
         ? "Amashuri support will reply within 2 working days."
-        : "The school aims to reply within 2 school days. We will e-mail you each time there is news."),
+        : "The program aims to reply within 2 school days. We will e-mail you each time there is news."),
 
   replyHeading: "New reply to your concern",
-  awaitingHeading: "The school needs your reply",
+  awaitingHeading: "The program needs your reply",
   resolvedHeading: "Your concern was resolved",
   resolvedTail: "If this does not solve it, reply from the tracking page within 14 days to reopen the case.",
-  reviewHeading: "The school is looking at your concern",
-  review: (school: string, amashuri: boolean) => `${amashuri ? "Amashuri support" : school} has started reviewing your concern. You will get an e-mail as soon as there is a reply.`,
+  reviewHeading: "The program is looking at your concern",
+  review: (program: string, amashuri: boolean) => `${amashuri ? "Amashuri support" : program} has started reviewing your concern. You will get an e-mail as soon as there is a reply.`,
   reopenedHeading: "Your concern was reopened",
   reopened: "The team reopened your case and is working on it again.",
   closedHeading: "Your case was closed",
@@ -68,7 +68,7 @@ const EN = {
   autoClosed: (days: number) => `Your case was closed ${days} days after it was resolved. If you still need help, raise a new concern.`,
   duplicate: "This case repeats another one you sent, so it was closed. The other case stays open.",
   amashuriHeading: "Amashuri is now involved",
-  amashuri: "Amashuri support is now following your case together with the school.",
+  amashuri: "Amashuri support is now following your case together with the program.",
 
   codeSubject: "Your Parent Help Desk access code",
   codeHeading: "Your new access code",

@@ -122,12 +122,12 @@ describe("Parent Help Desk form", () => {
     cont();
 
     // 5. send: consent is required
-    expect(await screen.findByText("2 cases, one per school")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Send to 2 schools/ }));
+    expect(await screen.findByText("2 cases, one per program")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Send to 2 programs/ }));
     expect(await screen.findByText(/Please agree/)).toBeInTheDocument();
     expect(desk.submit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Send to 2 schools/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Send to 2 programs/ }));
 
     await waitFor(() => expect(desk.submit).toHaveBeenCalledTimes(1));
     expect(desk.submit.mock.calls[0][0]).toMatchObject({
@@ -150,7 +150,7 @@ describe("Parent Help Desk form", () => {
     expect(screen.getByText(/This device stays signed in/)).toBeInTheDocument();
     expect(screen.getByText("PHD-2026-00041")).toBeInTheDocument();
     expect(screen.getByText("PHD-2026-00042")).toBeInTheDocument();
-    expect(toast).toHaveBeenCalledWith("Sent to 2 schools", "success");
+    expect(toast).toHaveBeenCalledWith("Sent to 2 programs", "success");
   });
 
   it("lets the parent pick each child's grade from the school's list", async () => {

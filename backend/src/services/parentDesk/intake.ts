@@ -54,7 +54,7 @@ export async function submit(body: any, meta: { ip?: string | null } = {}): Prom
   const tenants: TenantCtx[] = [];
   for (const slug of input.schools) {
     const t = await openTenantBySlug(slug);
-    if (!t) throw new ParentDeskError(400, "VALIDATION", "Please check the highlighted fields.", { schools: "One of the schools you picked can't receive concerns right now." });
+    if (!t) throw new ParentDeskError(400, "VALIDATION", "Please check the highlighted fields.", { schools: "One of the programs you picked can't receive concerns right now." });
     tenants.push(t);
   }
   // A picked grade must be one of that school's grades; the label is kept with the case.

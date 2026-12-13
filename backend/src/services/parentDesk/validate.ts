@@ -58,7 +58,7 @@ export function checkName(v: unknown, min: number, max: number, twoWords: boolea
 export const normEmail = (v: unknown) => cleanLine(v).toLowerCase();
 export function checkEmail(v: unknown): string | null {
   const e = normEmail(v);
-  if (!e) return "Your e-mail is needed: the school replies there.";
+  if (!e) return "Your e-mail is needed: the program replies there.";
   if (e.length > 190 || !EMAIL_RE.test(e)) return "This e-mail address doesn't look right.";
   if (DISPOSABLE.has(e.split("@")[1])) return "Please use an e-mail address you keep.";
   return null;
@@ -135,9 +135,9 @@ export function validateSubmission(body: any): SubmissionInput {
   const b = body ?? {};
 
   const schools = Array.isArray(b.schools) ? [...new Set(b.schools.map((s: unknown) => cleanLine(s).toLowerCase()).filter(Boolean))] as string[] : [];
-  if (!schools.length) f.schools = "Pick at least one school.";
-  else if (schools.length > LIMITS.maxSchools) f.schools = `At most ${LIMITS.maxSchools} schools at once.`;
-  else if (schools.some((s) => !/^[a-z0-9][a-z0-9-]{0,59}$/.test(s))) f.schools = "Pick schools from the list.";
+  if (!schools.length) f.schools = "Pick at least one program.";
+  else if (schools.length > LIMITS.maxSchools) f.schools = `At most ${LIMITS.maxSchools} programs at once.`;
+  else if (schools.some((s) => !/^[a-z0-9][a-z0-9-]{0,59}$/.test(s))) f.schools = "Pick programs from the list.";
 
   const nameErr = checkName(b.parentName, LIMITS.nameMin, LIMITS.nameMax, true);
   if (nameErr) f.parentName = nameErr;
@@ -149,7 +149,7 @@ export function validateSubmission(body: any): SubmissionInput {
   const emailErr = checkEmail(b.email);
   if (emailErr) f.email = emailErr;
   const contactPref = String(b.contactPref ?? "").toUpperCase();
-  if (!(CONTACT_PREFS as readonly string[]).includes(contactPref)) f.contactPref = "Choose how the school should reach you.";
+  if (!(CONTACT_PREFS as readonly string[]).includes(contactPref)) f.contactPref = "Choose how the program should reach you.";
   // Every e-mail and SMS follows this, so it must be one we write in: Kinyarwanda or English.
   const language = b.language ? String(b.language).trim().toLowerCase() : null;
   if (!language || !(PARENT_LANGUAGES as readonly string[]).includes(language)) f.language = "Choose Kinyarwanda or English.";
@@ -164,7 +164,7 @@ export function validateSubmission(body: any): SubmissionInput {
       const school = schools.length === 1 ? schools[0] : cleanLine(s?.school).toLowerCase();
       const g = s?.gradeId === undefined || s?.gradeId === null || s?.gradeId === "" ? null : Number(s.gradeId);
       if (err) f[`students.${i}.name`] = err;
-      else if (!schools.includes(school)) f[`students.${i}.school`] = "Choose this child's school.";
+      else if (!schools.includes(school)) f[`students.${i}.school`] = "Choose this child's program.";
       else if (g !== null && !(Number.isInteger(g) && g > 0)) f[`students.${i}.grade`] = "Choose a grade from the list.";
       else students.push({ name: cleanLine(s.name), school, gradeId: g });
     });
@@ -176,7 +176,7 @@ export function validateSubmission(body: any): SubmissionInput {
     });
     if (!f.schools) {
       const missing = schools.filter((sc) => !students.some((s) => s.school === sc));
-      if (missing.length && !Object.keys(f).some((k) => k.startsWith("students."))) f.students = "Every school you picked needs at least one child.";
+      if (missing.length && !Object.keys(f).some((k) => k.startsWith("students."))) f.students = "Every program you picked needs at least one child.";
     }
   }
 
@@ -199,10 +199,10 @@ export function validateSubmission(body: any): SubmissionInput {
     titles.add(k);
   });
   if (!f.schools && !f.moreConcerns && concerns.length * schools.length > LIMITS.maxCases) {
-    f.moreConcerns = `Too many at once: ${concerns.length} concerns for ${schools.length} schools. Send the rest separately.`;
+    f.moreConcerns = `Too many at once: ${concerns.length} concerns for ${schools.length} programs. Send the rest separately.`;
   }
 
-  if (b.consent !== true) f.consent = "Please agree so the school may use these details.";
+  if (b.consent !== true) f.consent = "Please agree so the program may use these details.";
 
   if (Object.keys(f).length) fieldFail(f);
   const ph = phone as { e164: string; country: CountryCode };

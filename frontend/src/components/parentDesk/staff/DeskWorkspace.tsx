@@ -556,7 +556,7 @@ const Row: React.FC<{ c: CaseRowView; scope: "SCHOOL" | "PLATFORM"; active: bool
           <PriorityChip priority={c.priority} safety={c.safety} />
           {c.overdue ? <OverdueChip /> : open && !c.firstResponseAt && c.dueAt && <span className="text-[11px] text-slate-500 dark:text-gray-400">{dueText(c.dueAt)}</span>}
           {scope === "PLATFORM" && c.school && <span className="truncate rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-gray-800 dark:text-gray-300">{c.school.name}</span>}
-          {c.linked && <Link2 className="h-3.5 w-3.5 text-blue-600" aria-label="Sent to several schools" />}
+          {c.linked && <Link2 className="h-3.5 w-3.5 text-blue-600" aria-label="Sent to several programs" />}
           {c.assignee && (
             <span className={cx("ml-auto inline-flex items-center gap-1 text-[11px]", c.mine ? "font-semibold text-blue-700 dark:text-blue-300" : "text-slate-500 dark:text-gray-400")}>
               <UserRound className="h-3 w-3" aria-hidden /> {c.mine ? "You" : c.assignee.name}

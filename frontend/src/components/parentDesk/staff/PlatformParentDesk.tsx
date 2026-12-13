@@ -107,7 +107,7 @@ const PlatformParentDesk: React.FC = () => {
       </span>
       <span className="min-w-0">
         <span className="block truncate text-base font-semibold leading-tight">Parent Help Desk</span>
-        <span className="block truncate text-xs text-slate-500 dark:text-gray-400">Every school · views are logged</span>
+        <span className="block truncate text-xs text-slate-500 dark:text-gray-400">Every program · views are logged</span>
       </span>
     </div>
   );
@@ -141,7 +141,7 @@ const PlatformParentDesk: React.FC = () => {
             <Tile label="Median first reply" value={o ? (o.medianFirstResponseHours === null ? "—" : `${o.medianFirstResponseHours} h`) : undefined} icon={Timer} />
           </div>
           {o ? <Trend days={o.days} /> : <div className="h-40 animate-pulse rounded-2xl bg-slate-100 dark:bg-gray-800" />}
-          <p className="text-center text-sm text-slate-500 dark:text-gray-400">Pick a case to read it. Each school is a folder on the left.</p>
+          <p className="text-center text-sm text-slate-500 dark:text-gray-400">Pick a case to read it. Each program is a folder on the left.</p>
         </div>
       }
     />
