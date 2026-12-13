@@ -15,6 +15,7 @@ import { addEvent, CaseRow, casesOfSubmission, codeHash, exec, rows, settingsFor
 import { deliverToParent, parentEmailHtml, sendParentEmail, smsAvailableFor, trackUrl } from "./channels";
 import { notifyCentral, notifySchool } from "./notify";
 import { parentText } from "./parentText";
+import { mintOpenKey, passFor } from "./access";
 
 /** Weekend days in Kigali don't count towards a normal response target. */
 export function dueAt(from: Date, hours: number, urgent: boolean): Date {
@@ -39,6 +40,7 @@ const DAILY_PER_CONTACT = 3;
 
 export interface SubmitResult {
   accessCode: string;
+  pass: string;
   /** The confirmation e-mail: sent, or not (the parent then keeps the code from the screen). */
   receipt: { emailed: boolean; to: string };
   cases: Array<{ reference: string; subject: string; school: { slug: string; name: string }; students: string[]; grades: Array<string | null>; priority: Priority; dueAt: string; handledBy: "SCHOOL" | "AMASHURI" }>;
@@ -156,6 +158,8 @@ export async function submit(body: any, meta: { ip?: string | null } = {}): Prom
 
   return {
     accessCode: code,
+    /** This browser stays signed in to these cases for 30 days. */
+    pass: await passFor(submissionId),
     receipt: { emailed, to: input.email },
     cases: cases.map((c) => ({
       reference: c.reference,
@@ -188,7 +192,14 @@ async function sendAck(cases: CaseRow[], names: Map<number, string>, code: strin
     urgent: cases.some((c) => c.priority === "URGENT"),
     amashuri: cases.every((c) => c.route === "AMASHURI"),
   });
-  const html = parentEmailHtml({ schoolName: cases.length > 1 ? t.yourSchools : (names.get(cases[0].case_id) ?? ""), heading: t.ackHeading, text, reference: cases[0].reference, lang: input.language });
+  const html = parentEmailHtml({
+    schoolName: cases.length > 1 ? t.yourSchools : (names.get(cases[0].case_id) ?? ""),
+    heading: t.ackHeading,
+    text,
+    reference: cases[0].reference,
+    lang: input.language,
+    openKey: await mintOpenKey(cases[0].submission_id, cases[0].case_id),
+  });
   const subject = t.ackSubject(subjectLine, cases.map((c) => c.reference).join(", "));
   const first = cases[0];
   // The e-mail goes once; it is recorded against the first case. SMS (when on) per case.
@@ -244,6 +255,7 @@ export async function resendCode(reference: string, email: string): Promise<void
     text: t.code(code, cases.map((c) => c.reference).join(", ")),
     reference: cases[0]?.reference,
     lang: cases[0]?.language,
+    openKey: cases[0] ? await mintOpenKey(cases[0].submission_id, cases[0].case_id) : undefined,
   });
   await sendParentEmail(String(row.email_norm), t.codeSubject, html);
 }

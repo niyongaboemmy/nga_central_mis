@@ -279,3 +279,29 @@ export const Tip: React.FC<{ label: string; side?: "top" | "bottom"; align?: "ce
     </span>
   </span>
 );
+
+/** The 30-day pass that keeps this browser signed in to the parent's cases. */
+const PASS_KEY = "amashuri.parentDesk.pass";
+export const passStore = {
+  get: (): string | null => {
+    try {
+      return localStorage.getItem(PASS_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (p?: string | null) => {
+    try {
+      if (p) localStorage.setItem(PASS_KEY, p);
+    } catch {
+      /* private mode: the parent uses the e-mail link or the code */
+    }
+  },
+  clear: () => {
+    try {
+      localStorage.removeItem(PASS_KEY);
+    } catch {
+      /* private mode */
+    }
+  },
+};

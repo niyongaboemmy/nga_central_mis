@@ -93,6 +93,14 @@ export interface DeskGrade {
   program: string;
 }
 
+export interface TrackResult {
+  cases: ParentCaseView[];
+  /** Keeps this browser signed in to these cases for 30 days. */
+  pass?: string;
+}
+
+export type ParentAuth = { pass: string } | { reference: string; accessCode: string };
+
 export interface SubmittedCase {
   reference: string;
   subject?: string;
@@ -107,6 +115,7 @@ export interface SubmittedCase {
 
 export interface Submitted {
   accessCode: string;
+  pass?: string;
   /** Whether the confirmation e-mail went out (absent from older servers). */
   receipt?: { emailed: boolean; to: string };
   cases: SubmittedCase[];
@@ -163,9 +172,13 @@ export const publicDesk = {
   config: () => unwrap<DeskConfig>(onboardingApi.get("/parent-desk/config")),
   grades: (slug: string) => unwrap<DeskGrade[]>(onboardingApi.get(`/parent-desk/schools/${encodeURIComponent(slug)}/grades`)),
   submit: (body: SubmissionBody) => unwrap<Submitted>(onboardingApi.post("/parent-desk/cases", body)),
-  track: (reference: string, accessCode: string) => unwrap<{ cases: ParentCaseView[] }>(onboardingApi.post("/parent-desk/track", { reference, accessCode })),
-  reply: (reference: string, accessCode: string, caseReference: string, text: string) =>
-    unwrap<{ cases: ParentCaseView[] }>(onboardingApi.post("/parent-desk/track/reply", { reference, accessCode, caseReference, text })),
+  track: (reference: string, accessCode: string) => unwrap<TrackResult>(onboardingApi.post("/parent-desk/track", { reference, accessCode })),
+  /** One-tap link from an e-mail (#k=...). */
+  open: (key: string) => unwrap<TrackResult & { focus: string | null }>(onboardingApi.post("/parent-desk/track/open", { key })),
+  /** A remembered browser (30-day pass). */
+  byPass: (pass: string) => unwrap<TrackResult>(onboardingApi.post("/parent-desk/track/pass", { pass })),
+  reply: (auth: ParentAuth, caseReference: string, text: string) =>
+    unwrap<TrackResult>(onboardingApi.post("/parent-desk/track/reply", { ...auth, caseReference, text })),
   resendCode: (reference: string, email: string) => unwrap<{ sent: boolean }>(onboardingApi.post("/parent-desk/track/resend-code", { reference, email })),
   link: (token: string) => unwrap<{ reference: string }>(onboardingApi.get(`/parent-desk/link/${encodeURIComponent(token)}`)),
 };

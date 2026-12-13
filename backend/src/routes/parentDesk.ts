@@ -33,7 +33,7 @@ import { CATEGORIES, CAPS, LIMITS, RELATIONSHIPS, CONTACT_PREFS } from "../servi
 import { ParentDeskError } from "../services/parentDesk/validate";
 import { gradesOf, listSchools, openTenantBySlug } from "../services/parentDesk/directory";
 import { submit, resendCode } from "../services/parentDesk/intake";
-import { track, parentReply, resolveShortLink, inboundSms } from "../services/parentDesk/tracking";
+import { track, trackByKey, trackByPass, parentReply, resolveShortLink, inboundSms } from "../services/parentDesk/tracking";
 import { applyDeliveryReport, smsConfigured, webhookSecretOk } from "../services/parentDesk/channels";
 import * as cases from "../services/parentDesk/cases";
 import { readSettings, saveSettings } from "../services/parentDesk/settings";
@@ -124,8 +124,11 @@ export function publicParentDeskRouter() {
 
   r.post("/track", limited("track"), wrap(async (req, res) => ok(res, await track(req.body?.reference, req.body?.accessCode))));
 
+  r.post("/track/open", limited("track"), wrap(async (req, res) => ok(res, await trackByKey(req.body?.key))));
+  r.post("/track/pass", limited("track"), wrap(async (req, res) => ok(res, await trackByPass(req.body?.pass))));
+
   r.post("/track/reply", limited("reply"), wrap(async (req, res) =>
-    ok(res, await parentReply(req.body?.reference, req.body?.accessCode, req.body?.caseReference, req.body?.text)),
+    ok(res, await parentReply({ reference: req.body?.reference, accessCode: req.body?.accessCode, pass: req.body?.pass }, req.body?.caseReference, req.body?.text)),
   ));
 
   r.post("/track/resend-code", limited("resend"), wrap(async (req, res) => {

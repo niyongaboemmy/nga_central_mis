@@ -6,11 +6,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Check, CheckCircle2, ChevronDown, Copy, Info, KeyRound, Lightbulb, LogOut, Mail, MessagesSquare, RefreshCw, Send, School, UserRound } from "lucide-react";
+import { ArrowLeft, ClipboardPaste, Check, CheckCircle2, ChevronDown, Copy, Info, KeyRound, Lightbulb, LogOut, Mail, MessagesSquare, RefreshCw, Send, School, UserRound } from "lucide-react";
 import { useToast } from "../../../contexts/ToastContext";
-import { DeskError, publicDesk, type ParentCaseView } from "../../../api/parentDesk";
+import { DeskError, publicDesk, type ParentCaseView, type TrackResult } from "../../../api/parentDesk";
 import { checkEmail } from "./rules";
-import { Counter, Field, PublicFrame, Spin, StepCard, Tip, btn, cx, input } from "./ui";
+import { Counter, Field, PublicFrame, Spin, StepCard, Tip, btn, cx, input, passStore } from "./ui";
 import { DeskLangProvider, errorText, systemText, useDeskText } from "./i18n";
 import LanguagePrompt from "./LanguagePrompt";
 import { whenIn } from "./DoneView";
@@ -24,6 +24,21 @@ const normRef = (v: string) => {
   if (!digits) return s.startsWith("P") ? s : "";
   return digits.length <= 4 ? `PHD-${digits}` : `PHD-${digits.slice(0, 4)}-${digits.slice(4, 9)}`;
 };
+/**
+ * Pasting: parents copy from the e-mail, often a whole line or the whole message. Pick out
+ * the reference (PHD-2026-00042) and the 6-digit code from whatever was pasted.
+ */
+export const fromPasted = (raw: string): { reference?: string; code?: string } => {
+  const text = raw.replace(/\s+/g, " ");
+  const m = /PHD\s*-?\s*(\d{4})\s*-?\s*(\d{5,})/i.exec(text);
+  const reference = m ? `PHD-${m[1]}-${m[2]}` : undefined;
+  const rest = m ? text.replace(m[0], " ") : text;
+  const labelled = /(?:code|kode)\D{0,40}?(\d{3})\s?(\d{3})(?!\d)/i.exec(rest);
+  const lone = /(?:^|\D)(\d{6})(?!\d)/.exec(rest); // no look-behind: older iPhones reject it
+  const code = labelled ? labelled[1] + labelled[2] : lone?.[1];
+  return { reference, code };
+};
+
 const SHORT: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
 const stageOf = (c: ParentCaseView) =>
   c.status === "RESOLVED" || c.status === "CLOSED" || c.status === "REJECTED" ? 3 : c.status === "IN_PROGRESS" || c.status === "AWAITING_PARENT" ? 2 : c.status === "UNDER_REVIEW" ? 1 : 0;
@@ -41,42 +56,34 @@ const TrackView: React.FC = () => {
   const { showToast } = useToast();
   const [reference, setReference] = useState(() => normRef(params.get("ref") ?? ""));
   const [code, setCode] = useState("");
-  const [unlocked, setUnlocked] = useState<{ reference: string; code: string } | null>(() => {
-    try {
-      const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
-      return s && (!params.get("ref") || s.reference === normRef(params.get("ref")!)) ? s : null;
-    } catch {
-      return null;
-    }
-  });
+  // How this browser is signed in: a 30-day pass (from the e-mail link, the code or the form).
+  const [unlocked, setUnlocked] = useState<{ pass: string } | null>(null);
   const [cases, setCases] = useState<ParentCaseView[] | null>(null);
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(true);
   const [errors, setErrors] = useState<{ reference?: string; code?: string }>({});
   const [forgot, setForgot] = useState(false);
+
+  const show = (out: TrackResult, focus?: string | null) => {
+    setCases(out.cases);
+    if (out.pass) {
+      passStore.set(out.pass);
+      setUnlocked({ pass: out.pass });
+    }
+    const i = focus ? out.cases.findIndex((x) => x.reference === focus) : -1;
+    setActive(i >= 0 ? i : 0);
+  };
 
   const open = async (ref: string, c: string, quiet = false) => {
     setBusy(true);
     try {
       const out = await publicDesk.track(ref, c);
-      setCases(out.cases);
-      setUnlocked({ reference: ref, code: c });
-      try {
-        sessionStorage.setItem(SESSION_KEY, JSON.stringify({ reference: ref, code: c }));
-      } catch {
-        /* private mode */
-      }
-      const i = out.cases.findIndex((x) => x.reference === ref);
-      setActive(i >= 0 ? i : 0);
+      show(out, ref);
       if (!quiet) showToast(t.casesOpened(out.cases.length), "success");
     } catch (e) {
       const err = e as DeskError;
       setUnlocked(null);
-      try {
-        sessionStorage.removeItem(SESSION_KEY);
-      } catch {
-        /* private mode */
-      }
       const msg = errorText(t, err, t.errors.NOT_FOUND);
       if (err.code === "NOT_FOUND") setErrors({ code: msg });
       showToast(msg, "error");
@@ -85,8 +92,47 @@ const TrackView: React.FC = () => {
     }
   };
 
+  // Coming in: the e-mail link (#k=...) first, then this browser's pass, then an older
+  // session that kept the reference and code. The key leaves the address bar at once.
   useEffect(() => {
-    if (unlocked && !cases) void open(unlocked.reference, unlocked.code, true);
+    let gone = false;
+    const key = /(?:^#|&)k=([A-Za-z0-9_-]{32})/.exec(window.location.hash)?.[1];
+    if (key) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    const wanted = normRef(params.get("ref") ?? "");
+    (async () => {
+      try {
+        if (key) {
+          const out = await publicDesk.open(key);
+          if (gone) return;
+          show(out, out.focus);
+          showToast(t.openedFromLink, "success");
+          return;
+        }
+      } catch (e) {
+        if (!gone) showToast(errorText(t, e as DeskError, t.linkExpired), "error");
+      }
+      const pass = passStore.get();
+      if (pass) {
+        try {
+          const out = await publicDesk.byPass(pass);
+          if (gone) return;
+          show(out, wanted || null);
+          return;
+        } catch {
+          passStore.clear();
+        }
+      }
+      try {
+        const old = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
+        sessionStorage.removeItem(SESSION_KEY);
+        if (old?.reference && old?.code && !gone) await open(old.reference, old.code, true);
+      } catch {
+        /* nothing remembered */
+      }
+    })().finally(() => !gone && setStarting(false));
+    return () => {
+      gone = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -100,15 +146,35 @@ const TrackView: React.FC = () => {
     void open(reference, code);
   };
 
+  // Paste anywhere in the form: fill whatever the text holds, focus on what is still missing.
+  const fill = (raw: string): boolean => {
+    const got = fromPasted(raw);
+    if (!got.reference && !got.code) return false;
+    if (got.reference) setReference(got.reference);
+    if (got.code) setCode(got.code);
+    setErrors({});
+    if (got.reference && got.code) showToast(t.pastedBoth, "success");
+    return true;
+  };
+  const onPaste = (e: React.ClipboardEvent) => {
+    const raw = e.clipboardData?.getData("text") ?? "";
+    // A plain reference typed into the reference box is handled by the box itself.
+    if (fill(raw)) e.preventDefault();
+  };
+  const pasteNow = async () => {
+    try {
+      const raw = await navigator.clipboard.readText();
+      if (!fill(raw)) showToast(t.pasteNothing, "info");
+    } catch {
+      showToast(t.pasteBlocked, "info");
+    }
+  };
+
   const leave = () => {
     setCases(null);
     setUnlocked(null);
     setCode("");
-    try {
-      sessionStorage.removeItem(SESSION_KEY);
-    } catch {
-      /* private mode */
-    }
+    passStore.clear();
     showToast(t.signedOut, "info");
   };
 
@@ -135,7 +201,25 @@ const TrackView: React.FC = () => {
           </div>
         }
       >
-        <CasesView cases={cases} active={active} setActive={setActive} unlocked={unlocked} onChange={setCases} onLeave={leave} onRefresh={() => open(unlocked.reference, unlocked.code, true).then(() => showToast(t.updated, "success"))} />
+        <CasesView cases={cases} active={active} setActive={setActive} unlocked={unlocked} onChange={setCases} onLeave={leave} onRefresh={() =>
+            publicDesk
+              .byPass(unlocked.pass)
+              .then((out) => (show(out, cases[active]?.reference), showToast(t.updated, "success")))
+              .catch((e) => showToast(errorText(t, e as DeskError, t.errors.NOT_FOUND), "error"))
+          } />
+      </PublicFrame>
+    );
+
+  if (starting)
+    return (
+      <PublicFrame rail={rail}>
+        <StepCard title={t.opening}>
+          <div role="status" aria-label={t.opening} className="space-y-3">
+            <div className="h-5 w-2/3 animate-pulse rounded-full bg-slate-100 dark:bg-gray-800" />
+            <div className="h-24 animate-pulse rounded-2xl bg-slate-100 dark:bg-gray-800" />
+            <div className="h-24 animate-pulse rounded-2xl bg-slate-100 dark:bg-gray-800" />
+          </div>
+        </StepCard>
       </PublicFrame>
     );
 
@@ -150,7 +234,7 @@ const TrackView: React.FC = () => {
           ) : forgot ? (
             <ForgotCode reference={reference} onBack={() => setForgot(false)} />
           ) : (
-            <form onSubmit={submit} noValidate className="space-y-5">
+            <form onSubmit={submit} noValidate className="space-y-5" onPaste={onPaste}>
               <Field label={t.reference} error={errors.reference} ok={REF_RE.test(reference)}>
                 {(id, d) => (
                   <input
@@ -167,7 +251,16 @@ const TrackView: React.FC = () => {
                   />
                 )}
               </Field>
-              <Field label={t.accessCode} error={errors.code} ok={/^\d{6}$/.test(code)}>
+              <Field
+                label={t.accessCode}
+                error={errors.code}
+                ok={/^\d{6}$/.test(code)}
+                counter={
+                  <button type="button" onClick={() => void pasteNow()} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-500/10">
+                    <ClipboardPaste className="h-3.5 w-3.5" aria-hidden /> {t.paste}
+                  </button>
+                }
+              >
                 {(id, d) => <CodeInput id={id} describedBy={d} value={code} onChange={(v) => (setCode(v), setErrors((x) => ({ ...x, code: undefined })))} invalid={!!errors.code} />}
               </Field>
               <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -199,7 +292,6 @@ const CodeInput: React.FC<{ id: string; describedBy?: string; value: string; onC
         aria-invalid={invalid}
         inputMode="numeric"
         autoComplete="one-time-code"
-        maxLength={6}
         value={value}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -419,7 +511,7 @@ const CasesView: React.FC<{
   cases: ParentCaseView[];
   active: number;
   setActive: (i: number) => void;
-  unlocked: { reference: string; code: string };
+  unlocked: { pass: string };
   onChange: (c: ParentCaseView[]) => void;
   onLeave: () => void;
   onRefresh: () => Promise<void>;
@@ -449,7 +541,7 @@ const CasesView: React.FC<{
     if (body.length > 2000) return setError(t.rules.atMost(2000));
     setSending(true);
     try {
-      const out = await publicDesk.reply(unlocked.reference, unlocked.code, c.reference, body);
+      const out = await publicDesk.reply(unlocked, c.reference, body);
       onChange(out.cases);
       setText("");
       showToast(c.status === "RESOLVED" ? t.reopened : t.replySent, "success");

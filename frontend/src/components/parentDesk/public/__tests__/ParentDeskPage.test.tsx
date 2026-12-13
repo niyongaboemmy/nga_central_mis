@@ -146,7 +146,8 @@ describe("Parent Help Desk form", () => {
       consent: true,
     });
     expect(await screen.findByText("482913")).toBeInTheDocument();
-    expect(screen.getByText(/Confirmation sent to/)).toBeInTheDocument();
+    expect(screen.getByText("Check your e-mail")).toBeInTheDocument();
+    expect(screen.getByText(/This device stays signed in/)).toBeInTheDocument();
     expect(screen.getByText("PHD-2026-00041")).toBeInTheDocument();
     expect(screen.getByText("PHD-2026-00042")).toBeInTheDocument();
     expect(toast).toHaveBeenCalledWith("Sent to 2 schools", "success");
