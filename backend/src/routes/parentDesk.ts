@@ -31,7 +31,7 @@ import { requirePrimaryTenant } from "../services/tenantMgmt/guards";
 import { captchaConfig, assertCaptcha } from "../services/tenantMgmt/applicants";
 import { CATEGORIES, CAPS, LIMITS, RELATIONSHIPS, CONTACT_PREFS } from "../services/parentDesk/constants";
 import { ParentDeskError } from "../services/parentDesk/validate";
-import { listSchools } from "../services/parentDesk/directory";
+import { gradesOf, listSchools, openTenantBySlug } from "../services/parentDesk/directory";
 import { submit, resendCode } from "../services/parentDesk/intake";
 import { track, parentReply, resolveShortLink, inboundSms } from "../services/parentDesk/tracking";
 import { applyDeliveryReport, smsConfigured, webhookSecretOk } from "../services/parentDesk/channels";
@@ -89,6 +89,14 @@ export function publicParentDeskRouter() {
   r.get("/schools", limited("schools"), wrap(async (_req, res) => {
     res.set("Cache-Control", "public, max-age=120");
     ok(res, await listSchools());
+  }));
+
+  // A school's grades for the child window (names only, public like the school list).
+  r.get("/schools/:slug/grades", limited("schools"), wrap(async (req, res) => {
+    const t = await openTenantBySlug(String(req.params.slug ?? "").toLowerCase());
+    if (!t) throw new ParentDeskError(404, "NOT_FOUND", "This school can't receive concerns right now.");
+    res.set("Cache-Control", "public, max-age=120");
+    ok(res, (await gradesOf(t)).map((g) => ({ id: g.id, label: g.label, program: g.program })));
   }));
 
   r.get("/config", wrap(async (_req, res) => {

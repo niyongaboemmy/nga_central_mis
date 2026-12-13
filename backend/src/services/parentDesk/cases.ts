@@ -483,7 +483,7 @@ export async function detail(a: DeskAccess, id: number) {
     closedAt: c.closed_at,
     escalatedAt: c.escalated_at,
     anonymised: anon,
-    students: kids.map((k) => ({ position: k.position, name: anon ? "—" : k.student_name, match: k.student_user_id ? { id: k.student_user_id, name: matchNames.get(k.student_user_id) ?? "Student" } : null })),
+    students: kids.map((k) => ({ position: k.position, name: anon ? "—" : k.student_name, grade: anon ? null : k.grade_name, match: k.student_user_id ? { id: k.student_user_id, name: matchNames.get(k.student_user_id) ?? "Student" } : null })),
     events: events.map((e) => {
       const d = deliveries.filter((x) => x.eventId === e.event_id);
       return {

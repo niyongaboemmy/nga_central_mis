@@ -67,7 +67,7 @@ export interface SubmissionBody {
   contactPref: ContactPref;
   /** The language the parent used on the form: every e-mail follows it. */
   language: "rw" | "en";
-  students: Array<{ name: string; school: string }>;
+  students: Array<{ name: string; school: string; gradeId?: number | null }>;
   category: string;
   subject: string;
   description: string;
@@ -87,9 +87,17 @@ export interface ConcernBody {
   proposedSolution?: string;
 }
 
+export interface DeskGrade {
+  id: number;
+  label: string;
+  program: string;
+}
+
 export interface SubmittedCase {
   reference: string;
   subject?: string;
+  /** Each child's grade, in the order of `students` (null when not picked). */
+  grades?: Array<string | null>;
   school: { slug: string; name: string };
   students: string[];
   priority: Priority;
@@ -115,6 +123,7 @@ export interface ParentCaseView {
   description?: string;
   proposedSolution?: string | null;
   students?: string[];
+  grades?: Array<string | null>;
   urgent?: boolean;
   status: CaseStatus;
   statusLabel: string;
@@ -152,6 +161,7 @@ const unwrap = async <T>(p: Promise<{ data: { data: T } }>): Promise<T> => {
 export const publicDesk = {
   schools: () => unwrap<DeskSchool[]>(onboardingApi.get("/parent-desk/schools")),
   config: () => unwrap<DeskConfig>(onboardingApi.get("/parent-desk/config")),
+  grades: (slug: string) => unwrap<DeskGrade[]>(onboardingApi.get(`/parent-desk/schools/${encodeURIComponent(slug)}/grades`)),
   submit: (body: SubmissionBody) => unwrap<Submitted>(onboardingApi.post("/parent-desk/cases", body)),
   track: (reference: string, accessCode: string) => unwrap<{ cases: ParentCaseView[] }>(onboardingApi.post("/parent-desk/track", { reference, accessCode })),
   reply: (reference: string, accessCode: string, caseReference: string, text: string) =>
@@ -230,7 +240,7 @@ export interface CaseDetailView extends Omit<CaseRowView, "students"> {
   closedAt: string | null;
   escalatedAt: string | null;
   anonymised: boolean;
-  students: Array<{ position: number; name: string; match: { id: number; name: string } | null }>;
+  students: Array<{ position: number; name: string; grade?: string | null; match: { id: number; name: string } | null }>;
   events: CaseEventView[];
   deliveryProblem: boolean;
   siblings: Array<{ id: number; reference: string; status: CaseStatus; tid: number | null; subject?: string }>;

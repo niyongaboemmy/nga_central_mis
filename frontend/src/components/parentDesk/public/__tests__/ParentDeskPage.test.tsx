@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
  * live validation on Continue, and the confirmation with one reference per school.
  */
 const { desk, toast } = vi.hoisted(() => ({
-  desk: { schools: vi.fn(), config: vi.fn(), submit: vi.fn(), track: vi.fn(), reply: vi.fn(), resendCode: vi.fn(), link: vi.fn() },
+  desk: { schools: vi.fn(), config: vi.fn(), grades: vi.fn(), submit: vi.fn(), track: vi.fn(), reply: vi.fn(), resendCode: vi.fn(), link: vi.fn() },
   toast: vi.fn(),
 }));
 vi.mock("../../../../api/parentDesk", async (orig) => ({ ...(await orig<any>()), publicDesk: desk }));
@@ -52,6 +52,7 @@ beforeEach(() => {
   toast.mockReset();
   desk.schools.mockResolvedValue(schools);
   desk.config.mockResolvedValue(config);
+  desk.grades.mockResolvedValue([]);
 });
 
 describe("Parent Help Desk form", () => {
@@ -151,6 +152,42 @@ describe("Parent Help Desk form", () => {
     expect(toast).toHaveBeenCalledWith("Sent to 2 schools", "success");
   });
 
+  it("lets the parent pick each child's grade from the school's list", async () => {
+    desk.grades.mockResolvedValue([
+      { id: 11, label: "G1", program: "Primary" },
+      { id: 12, label: "G2", program: "Primary" },
+    ]);
+    desk.submit.mockResolvedValue({ accessCode: "123456", receipt: { emailed: true, to: "marie@example.com" }, cases: [{ reference: "PHD-2026-00060", school: { slug: "lake-view", name: "Lake View Academy" }, students: ["Keza Ineza"], grades: ["G2"], priority: "NORMAL", dueAt: "2026-12-15T10:00:00Z", handledBy: "SCHOOL" }] });
+    sessionStorage.setItem(
+      "amashuri.parentDesk.draft",
+      JSON.stringify({ parentName: "Marie Uwase", relationship: "MOTHER", phoneCountry: "RW", phone: "788123456", email: "marie@example.com", students: [], category: "marks", subject: "Missing maths mark", description: "The report card shows no maths mark for term one." }),
+    );
+    renderAt("/parents/lake-view");
+    await screen.findByRole("checkbox", { name: /Lake View Academy/ });
+    cont();
+    await screen.findByText("Step 2 of 5");
+    cont();
+    await screen.findByText("Step 3 of 5");
+    fireEvent.click(await screen.findByRole("button", { name: /Add a child/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Add a child" });
+    fireEvent.change(within(sheet).getByLabelText(/Child's full name/), { target: { value: "Keza Ineza" } });
+    fireEvent.click(await within(sheet).findByRole("button", { name: /^Grade/ }));
+    fireEvent.click(screen.getByRole("option", { name: /G2/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Add$/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(desk.grades).toHaveBeenCalledWith("lake-view");
+    expect(screen.getByText("G2")).toBeInTheDocument();
+    for (let i = 3; i < 5; i++) {
+      cont();
+      await screen.findByText(`Step ${i + 1} of 5`);
+    }
+    expect(await screen.findByText(/Keza Ineza \(G2\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /I agree/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
+    await waitFor(() => expect(desk.submit).toHaveBeenCalledTimes(1));
+    expect(desk.submit.mock.calls[0][0].students).toEqual([{ name: "Keza Ineza", school: "lake-view", gradeId: 12 }]);
+  });
+
   it("adds another concern on the review step with the same details and children", async () => {
     desk.submit.mockResolvedValue({
       accessCode: "123456",
@@ -234,7 +271,7 @@ describe("Parent Help Desk form", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: /I agree/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
     await waitFor(() => expect(desk.submit).toHaveBeenCalled());
-    expect(desk.submit.mock.calls[0][0].students).toEqual([{ name: "Keza Ineza", school: "lake-view" }]);
+    expect(desk.submit.mock.calls[0][0].students).toEqual([{ name: "Keza Ineza", school: "lake-view", gradeId: null }]);
     // An older draft's "0788 123 456" is sent as the full international number.
     expect(desk.submit.mock.calls[0][0].phone).toBe("+250788123456");
     expect(await screen.findByText("About you")).toBeInTheDocument();
@@ -249,7 +286,7 @@ describe("Parent Help Desk form", () => {
       cases: [{ reference: "PHD-2026-00043", school: { slug: "lake-view", name: "Lake View Academy" }, students: ["Keza Ineza"], priority: "NORMAL", dueAt: "2026-12-15T10:00:00Z", handledBy: "SCHOOL" }],
     });
     renderAt("/parents/lake-view");
-    expect(await screen.findByText("Ni irihe shuri?")).toBeInTheDocument();
+    expect(await screen.findByText("Porogaramu ni iyihe?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Komeza/ }));
     expect(await screen.findByText("Umwirondoro wawe")).toBeInTheDocument();
 
@@ -275,13 +312,13 @@ describe("Parent Help Desk form", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: /^Ongeraho$/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Komeza/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /Kirebana na/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Birebana na/ }));
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "fees" } }); // English words find it too
     expect(screen.getByRole("option", { name: /Amafaranga/ })).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "amanota" } });
     fireEvent.click(screen.getByRole("option", { name: /Amanota, raporo/ }));
     fireEvent.change(screen.getByLabelText(/Umutwe/), { target: { value: "Amanota y'imibare" } });
-    fireEvent.change(screen.getByLabelText(/Byagenze bite/), { target: { value: "Raporo ntigaragaza amanota y'imibare y'igihembwe cya mbere." } });
+    fireEvent.change(screen.getByLabelText(/Sobanura ikibazo\/icyifuzo/), { target: { value: "Raporo ntigaragaza amanota y'imibare y'igihembwe cya mbere." } });
     fireEvent.click(screen.getByRole("button", { name: /Komeza/ }));
     fireEvent.click(await screen.findByRole("checkbox", { name: /Nemeye/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Ohereza$/ }));
@@ -301,11 +338,11 @@ describe("Parent Help Desk form", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Kinyarwanda/ }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Choose your language/ })).not.toBeInTheDocument());
     expect(localStorage.getItem("amashuri.parentDesk.lang")).toBe("rw");
-    expect(await screen.findByText("Ni irihe shuri?")).toBeInTheDocument();
+    expect(await screen.findByText("Porogaramu ni iyihe?")).toBeInTheDocument();
     first.unmount();
 
     renderAt();
-    await screen.findByText("Ni irihe shuri?");
+    await screen.findByText("Porogaramu ni iyihe?");
     expect(screen.queryByRole("dialog", { name: /Choose your language/ })).not.toBeInTheDocument();
   });
 });

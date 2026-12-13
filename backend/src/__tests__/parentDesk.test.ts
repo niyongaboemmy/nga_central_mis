@@ -371,6 +371,38 @@ describe("several concerns in one submission", () => {
   });
 });
 
+describe("each child's grade", () => {
+  it("lists a school's grades and keeps the picked one with the child", async () => {
+    const prog = `Test Programme ${Date.now()}`;
+    const ids = await runWithTenant(schoolCtx, async () => {
+      // Some school databases have no auto-increment on these ids: give them.
+      const pid = Number(((await db.execute(sql`SELECT COALESCE(MAX(program_id), 0) + 1 AS n FROM Program`)) as any)[0][0].n);
+      await db.execute(sql`INSERT INTO Program (program_id, name) VALUES (${pid}, ${prog})`);
+      const gid = Number(((await db.execute(sql`SELECT COALESCE(MAX(grade_id), 0) + 1 AS n FROM Grade`)) as any)[0][0].n);
+      await db.execute(sql`INSERT INTO Grade (grade_id, program_id, name, level_order) VALUES (${gid}, ${pid}, 'Year 2', 2), (${gid + 1}, ${pid}, 'Year 1', 1)`);
+      return ((await db.execute(sql`SELECT grade_id, name FROM Grade WHERE program_id = ${pid} ORDER BY level_order`)) as any)[0] as any[];
+    });
+    const g = await request(app).get(`/parent-desk/schools/${school.slug}/grades`);
+    expect(g.status).toBe(200);
+    const mine = g.body.data.filter((x: any) => x.program === prog);
+    expect(mine.map((x: any) => x.label.replace(`${prog} · `, ""))).toEqual(["Year 1", "Year 2"]);
+    const year2 = Number(ids[1].grade_id);
+
+    const r = await request(app)
+      .post("/parent-desk/cases")
+      .send(form({ schools: [school.slug], students: [{ name: "Ganza Mugisha", school: school.slug, gradeId: year2 }, { name: "Teta Mugisha", school: school.slug }] }));
+    expect(r.status).toBe(201);
+    expect(r.body.data.cases[0].grades).toEqual([mine[1].label, null]);
+    const t = await request(app).post("/parent-desk/track").send({ reference: r.body.data.cases[0].reference, accessCode: r.body.data.accessCode });
+    expect(t.body.data.cases[0].grades).toEqual([mine[1].label, null]);
+
+    const bad = await request(app).post("/parent-desk/cases").send(form({ schools: [school.slug], students: [{ name: "Ganza Mugisha", school: school.slug, gradeId: 99999999 }] }));
+    expect(bad.status).toBe(400);
+    expect(bad.body.fields["students.0.grade"]).toMatch(/grade from the list/);
+    expect((await request(app).get("/parent-desk/schools/no-such-school/grades")).status).toBe(404);
+  });
+});
+
 describe("saved replies, sorting and the live connection", () => {
   let admin: { id: number; token: string };
   let viewer: { id: number; token: string };

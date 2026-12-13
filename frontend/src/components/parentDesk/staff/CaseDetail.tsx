@@ -888,7 +888,10 @@ const Students: React.FC<{ c: CaseDetailView; scope: "SCHOOL" | "PLATFORM"; id: 
         {c.students.map((s) => (
           <li key={s.position}>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium">{s.name}</span>
+              <span className="text-sm font-medium">
+                {s.name}
+                {s.grade && <span className="ml-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-gray-800 dark:text-gray-300">{s.grade}</span>}
+              </span>
               {canMatch && !s.match && (
                 <button type="button" onClick={() => void find(s.position)} className="text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300">
                   Find in roster

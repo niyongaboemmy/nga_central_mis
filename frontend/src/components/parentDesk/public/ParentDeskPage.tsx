@@ -35,12 +35,13 @@ import {
   UserRound,
   Wallet,
   type LucideIcon,
+  GraduationCap,
 } from "lucide-react";
 import type { CountryCode } from "libphonenumber-js/mobile";
 import { useReducedMotionPref } from "../../../design/motion";
 import { useToast } from "../../../contexts/ToastContext";
 import Captcha from "../../tenantMgmt/register/Captcha";
-import { DeskError, publicDesk, type ContactPref, type DeskConfig, type DeskSchool, type Relationship, type Submitted, type SubmissionBody } from "../../../api/parentDesk";
+import { DeskError, publicDesk, type ContactPref, type DeskConfig, type DeskGrade, type DeskSchool, type Relationship, type Submitted, type SubmissionBody } from "../../../api/parentDesk";
 import { checkDescription, checkSolution, checkEmail, checkName, checkPhone, checkSubject, cleanLine, DEFAULT_LIMITS, e164Of, emailSuggestion, expectedDigits, formatPhone, guessCountry, countryOptions, internationalPhone, nationalDigits, phoneComplete } from "./rules";
 import { DeskLangProvider, errorText, useDeskText, type DeskText } from "./i18n";
 import LanguagePrompt from "./LanguagePrompt";
@@ -76,7 +77,7 @@ interface Draft {
   phone: string;
   email: string;
   contactPref: ContactPref;
-  students: Array<{ name: string; school: string }>;
+  students: Array<{ name: string; school: string; gradeId?: number | null; gradeLabel?: string | null }>;
   category: string;
   subject: string;
   description: string;
@@ -314,7 +315,7 @@ const ParentDeskForm: React.FC = () => {
         ...draft,
         phone: e164Of(draft.phone, draft.phoneCountry),
         language: lang,
-        students: draft.students.map((s) => ({ name: cleanLine(s.name), school: draft.schools.length === 1 ? draft.schools[0] : s.school })),
+        students: draft.students.map((s) => ({ name: cleanLine(s.name), school: draft.schools.length === 1 ? draft.schools[0] : s.school, gradeId: s.gradeId ?? null })),
         consent: true,
         captchaToken: captchaToken ?? undefined,
         website: honeypot || undefined,
@@ -793,8 +794,21 @@ const StepChildren: React.FC<StepProps & { picked: DeskSchool[]; max: number; na
   const [name, setName] = useState("");
   const [school, setSchool] = useState("");
   const [tried, setTried] = useState(false);
+  const [grade, setGrade] = useState<number | null>(null);
+  // Each school's grades, fetched once when the child window first needs them.
+  const [grades, setGrades] = useState<Record<string, DeskGrade[] | "loading">>({});
   const nameRef = useRef<HTMLInputElement>(null);
   const schoolName = (slug: string) => picked.find((p) => p.slug === slug)?.name ?? "";
+  const gradeSchool = many ? school : (picked[0]?.slug ?? "");
+  useEffect(() => {
+    if (editing === null || !gradeSchool || grades[gradeSchool]) return;
+    setGrades((g) => ({ ...g, [gradeSchool]: "loading" }));
+    publicDesk
+      .grades(gradeSchool)
+      .then((list) => setGrades((g) => ({ ...g, [gradeSchool]: list ?? [] })))
+      .catch(() => setGrades((g) => ({ ...g, [gradeSchool]: [] }))); // no list: the field just stays hidden
+  }, [editing, gradeSchool, grades]);
+  const gradeList = grades[gradeSchool];
 
   const open = (i: number | "new") => {
     const cur = i === "new" ? null : draft.students[i];
@@ -802,6 +816,7 @@ const StepChildren: React.FC<StepProps & { picked: DeskSchool[]; max: number; na
     const free = picked.find((p) => !draft.students.some((s) => s.school === p.slug));
     setName(cur?.name ?? "");
     setSchool(cur?.school || (many ? (free?.slug ?? "") : (picked[0]?.slug ?? "")));
+    setGrade(cur?.gradeId ?? null);
     setTried(false);
     setEditing(i);
   };
@@ -816,7 +831,9 @@ const StepChildren: React.FC<StepProps & { picked: DeskSchool[]; max: number; na
       nameRef.current?.focus();
       return;
     }
-    const row = { name: cleanLine(name), school: many ? school : (picked[0]?.slug ?? "") };
+    const list = Array.isArray(gradeList) ? gradeList : [];
+    const g = list.find((x) => x.id === grade) ?? null;
+    const row = { name: cleanLine(name), school: many ? school : (picked[0]?.slug ?? ""), gradeId: g?.id ?? null, gradeLabel: g?.label ?? null };
     set("students", editing === "new" ? [...draft.students, row] : draft.students.map((s, j) => (j === editing ? row : s)));
     if (editing === "new") showToast(t.childAdded(row.name), "success");
     setEditing(null);
@@ -857,7 +874,7 @@ const StepChildren: React.FC<StepProps & { picked: DeskSchool[]; max: number; na
           <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 dark:divide-gray-800 dark:border-gray-700" aria-label={t.steps.children.label}>
             <AnimatePresence initial={false}>
               {draft.students.map((st, i) => {
-                const err = errorFor(`students.${i}.name`) || errorFor(`students.${i}.school`);
+                const err = errorFor(`students.${i}.name`) || errorFor(`students.${i}.school`) || errorFor(`students.${i}.grade`);
                 const label = cleanLine(st.name) || t.child(i + 1);
                 return (
                   <motion.li key={`${i}-${st.name}`} layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} className="bg-white dark:bg-gray-900">
@@ -877,6 +894,12 @@ const StepChildren: React.FC<StepProps & { picked: DeskSchool[]; max: number; na
                             <span className="mt-0.5 flex items-center gap-1 text-xs text-slate-500 dark:text-gray-400">
                               <School className="h-3.5 w-3.5 shrink-0" aria-hidden />
                               <span className="[overflow-wrap:anywhere]">{schoolName(st.school) || t.pickChildSchool}</span>
+                            </span>
+                          )}
+                          {st.gradeLabel && (
+                            <span className="mt-0.5 flex items-center gap-1 text-xs text-slate-500 dark:text-gray-400">
+                              <GraduationCap className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                              <span className="[overflow-wrap:anywhere]">{st.gradeLabel}</span>
                             </span>
                           )}
                           {err && <span className="mt-0.5 block text-xs font-medium text-red-600 dark:text-red-400">{err}</span>}
@@ -980,6 +1003,23 @@ const StepChildren: React.FC<StepProps & { picked: DeskSchool[]; max: number; na
               </div>
               {tried && schoolErr && <p className="mt-1.5 text-xs font-medium text-red-600 dark:text-red-400">{schoolErr}</p>}
             </div>
+          )}
+          {gradeSchool && gradeList === "loading" && <div className="h-[52px] animate-pulse rounded-2xl bg-slate-100 dark:bg-gray-800" aria-label={t.grade} />}
+          {gradeSchool && Array.isArray(gradeList) && gradeList.length > 0 && (
+            <Field label={t.grade} optional hint={t.gradeHint} ok={grade !== null}>
+              {(id, d) => (
+                <CategorySelect
+                  id={id}
+                  describedBy={d}
+                  categories={gradeList.map((g) => ({ key: String(g.id), label: g.label, urgent: false, handledBy: "SCHOOL" as const }))}
+                  icons={{}}
+                  value={grade === null ? "" : String(grade)}
+                  onChange={(k) => setGrade(Number(k))}
+                  inline
+                  words={{ pick: t.gradePick, search: t.gradeSearch, none: t.gradeNone, title: t.grade, icon: GraduationCap }}
+                />
+              )}
+            </Field>
           )}
           <button type="submit" hidden aria-hidden tabIndex={-1} />
         </form>
@@ -1128,7 +1168,7 @@ const StepSend: React.FC<{
     return c ? (t.categories[c.key] ?? c.label) : t.concern;
   };
   const country = countryOptions(lang).find((c) => c.code === draft.phoneCountry);
-  const childrenOf = (slug: string) => draft.students.filter((s) => (picked.length === 1 ? true : s.school === slug)).map((s) => cleanLine(s.name));
+  const childrenOf = (slug: string) => draft.students.filter((s) => (picked.length === 1 ? true : s.school === slug)).map((s) => (s.gradeLabel ? `${cleanLine(s.name)} (${s.gradeLabel})` : cleanLine(s.name)));
   const EditBtn: React.FC<{ to: StepKey; label: string }> = ({ to, label }) => (
     <button type="button" onClick={() => edit(to)} className="rounded-full px-2 py-0.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-blue-500/10" aria-label={t.editWhat(label)}>
       {t.edit}
@@ -1366,7 +1406,7 @@ const ConcernSheet: React.FC<{ open: boolean; initial: ConcernDraft | null; take
       >
         <p className="rounded-2xl bg-blue-50 px-3 py-2 text-xs text-blue-900 dark:bg-blue-500/10 dark:text-blue-100">{t.sameDetails(who)}</p>
         <Field label={t.about} error={err("category")} ok={!!c.category}>
-          {(id, d) => <CategorySelect id={id} describedBy={d} categories={cfg.categories} icons={CATEGORY_ICONS} value={c.category} error={err("category")} onChange={(k) => up("category", k)} onBlur={() => {}} />}
+          {(id, d) => <CategorySelect id={id} describedBy={d} categories={cfg.categories} icons={CATEGORY_ICONS} value={c.category} error={err("category")} onChange={(k) => up("category", k)} onBlur={() => {}} inline />}
         </Field>
         {cat?.urgent && <p className="rounded-2xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-500/10 dark:text-blue-100">{t.urgentNote}</p>}
         <Field label={t.title} error={err("subject")} ok={ok("subject")} counter={<Counter value={c.subject} min={l.subjectMin} max={l.subjectMax} />}>

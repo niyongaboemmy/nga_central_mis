@@ -73,7 +73,7 @@ export async function anonymiseCase(caseId: number): Promise<void> {
        resolution = NULL, anonymised_at = ?, updated_at = ? WHERE case_id = ?`,
     [utc(), utc(), caseId],
   );
-  await exec("UPDATE ParentCaseStudent SET student_name = '—', student_user_id = NULL WHERE case_id = ?", [caseId]);
+  await exec("UPDATE ParentCaseStudent SET student_name = '—', student_user_id = NULL, grade_id = NULL, grade_name = NULL WHERE case_id = ?", [caseId]);
   await exec("UPDATE ParentCaseEvent SET body = NULL, actor_name = NULL WHERE case_id = ?", [caseId]);
   await exec("UPDATE ParentCaseDelivery SET payload = NULL WHERE case_id = ?", [caseId]);
   await exec("DELETE FROM ParentCaseLink WHERE case_id = ?", [caseId]);
