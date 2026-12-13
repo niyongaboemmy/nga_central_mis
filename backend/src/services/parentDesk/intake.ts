@@ -10,9 +10,9 @@ import { TenantCtx } from "../../vendor/nga-tenancy";
 import logger from "../../utils/logger";
 import { CATEGORIES, categoryOf, DEFAULT_RESPONSE_HOURS, Priority, URGENT_RESPONSE_HOURS } from "./constants";
 import { ParentDeskError, SubmissionInput, validateSubmission } from "./validate";
-import { gradesOf, openTenantBySlug, schoolName } from "./directory";
+import { emailBrand, gradesOf, openTenantBySlug, schoolName } from "./directory";
 import { addEvent, CaseRow, casesOfSubmission, codeHash, exec, rows, settingsFor, sha256, tx, utc } from "./store";
-import { deliverToParent, parentEmailHtml, sendParentEmail, smsAvailableFor, trackUrl } from "./channels";
+import { amashuriLogoUrl, deliverToParent, parentEmailHtml, sendParentEmail, smsAvailableFor, trackUrl } from "./channels";
 import { notifyCentral, notifySchool } from "./notify";
 import { parentText } from "./parentText";
 import { mintOpenKey, passFor } from "./access";
@@ -183,19 +183,19 @@ async function sendAck(cases: CaseRow[], names: Map<number, string>, code: strin
   const several = input.concerns.length > 1;
   const lines = cases.map((c) => `• ${several ? `${c.subject} — ` : ""}${names.get(c.case_id)} — ${c.reference}`).join("\n");
   const subjectLine = several ? t.concernsCount(input.concerns.length) : input.subject;
-  const text = t.ack({
-    firstName: input.parentName.split(" ")[0],
-    subject: subjectLine,
-    lines,
-    code,
-    many: cases.length > 1,
-    urgent: cases.some((c) => c.priority === "URGENT"),
-    amashuri: cases.every((c) => c.route === "AMASHURI"),
-  });
+  const schools = new Set(cases.map((c) => c.tenant_id));
+  // One school: its documents logo. Several schools (or Amashuri support): Amashuri's.
+  const brand = schools.size === 1 && cases[0].route !== "AMASHURI" ? await emailBrand(cases[0].tenant_id) : { name: t.yourSchools, logoUrl: amashuriLogoUrl() };
   const html = parentEmailHtml({
-    schoolName: cases.length > 1 ? t.yourSchools : (names.get(cases[0].case_id) ?? ""),
+    schoolName: schools.size === 1 ? (names.get(cases[0].case_id) ?? brand.name) : t.yourSchools,
+    logoUrl: brand.logoUrl,
     heading: t.ackHeading,
-    text,
+    text: t.ackIntro(input.parentName.split(" ")[0], subjectLine),
+    facts: [
+      ...cases.map((c) => ({ label: several ? `${c.subject} · ${names.get(c.case_id)}` : cases.length > 1 ? String(names.get(c.case_id)) : t.caseLabel, value: c.reference })),
+      { label: t.codeLabel, value: code, code: true, sub: t.codeNote(cases.length > 1) },
+    ],
+    note: { text: t.ackNext({ urgent: cases.some((c) => c.priority === "URGENT"), amashuri: cases.every((c) => c.route === "AMASHURI") }), urgent: cases.some((c) => c.priority === "URGENT") },
     reference: cases[0].reference,
     lang: input.language,
     openKey: await mintOpenKey(cases[0].submission_id, cases[0].case_id),
@@ -251,8 +251,13 @@ export async function resendCode(reference: string, email: string): Promise<void
   const t = parentText(cases[0]?.language);
   const html = parentEmailHtml({
     schoolName: t.desk,
+    logoUrl: amashuriLogoUrl(),
     heading: t.codeHeading,
-    text: t.code(code, cases.map((c) => c.reference).join(", ")),
+    text: t.codeIntro,
+    facts: [
+      { label: t.codeLabel, value: code, code: true },
+      { label: t.casesWord, value: cases.map((c) => c.reference).join(", ") },
+    ],
     reference: cases[0]?.reference,
     lang: cases[0]?.language,
     openKey: cases[0] ? await mintOpenKey(cases[0].submission_id, cases[0].case_id) : undefined,

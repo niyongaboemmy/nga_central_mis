@@ -81,6 +81,22 @@ export async function openTenantBySlug(slug: string): Promise<TenantCtx | null> 
   return s.enabled ? t : null;
 }
 
+/** "Nursery 2" -> N2, "Grade 10" -> G10, "SPES Year 1" -> Y1 (owner 2026-12-13); others unchanged. */
+export function shortGrade(name: string): string {
+  const m = /\b(nursery|grade|year|primary|p|senior|s)\s*(\d{1,2})\b/i.exec(name);
+  if (!m) return name.trim();
+  const k = m[1].toLowerCase();
+  const letter = k === "nursery" ? "N" : k === "grade" ? "G" : k === "year" ? "Y" : k.startsWith("p") ? "P" : "S";
+  return `${letter}${Number(m[2])}`;
+}
+
+/** School order: nursery, then grades/years by number; anything else after, as stored. */
+function gradeRank(label: string): number {
+  const m = /^([NPGYS])(\d+)/.exec(label);
+  if (!m) return 10_000;
+  return (m[1] === "N" ? 0 : 100) + Number(m[2]);
+}
+
 export interface PublicGrade {
   id: number;
   /** What the parent sees: the grade, with its programme when the school has several. */
@@ -100,17 +116,37 @@ export async function gradesOf(t: TenantCtx): Promise<PublicGrade[]> {
       db.execute(sql`SELECT g.grade_id, g.name, p.name AS program FROM Grade g JOIN Program p ON p.program_id = g.program_id ORDER BY p.name, g.level_order, g.name`),
     );
     const raw = (r?.[0] ?? []) as any[];
-    const programs = new Set(raw.map((x) => String(x.program)));
-    list = raw.map((x) => ({
-      id: Number(x.grade_id),
-      program: String(x.program),
-      label: programs.size > 1 ? `${x.program} · ${x.name}` : String(x.name),
-    }));
+    list = raw.map((x, i) => ({ id: Number(x.grade_id), program: String(x.program), label: shortGrade(String(x.name)), order: i }))
+      .sort((a, b) => gradeRank(a.label) - gradeRank(b.label) || a.order - b.order)
+      .map(({ order: _o, ...g }) => g);
+    // Two grades with the same short name (in different programmes): add the programme.
+    const seen = new Map<string, number>();
+    for (const g of list) seen.set(g.label, (seen.get(g.label) ?? 0) + 1);
+    list = list.map((g) => ((seen.get(g.label) ?? 0) > 1 ? { ...g, label: `${g.label} (${g.program})` } : g));
   } catch (err) {
     logger.warn("[parentDesk] grades unavailable", { tid: t.tid, err });
   }
   gradeCache.set(t.tid, { at: Date.now(), list });
   return list;
+}
+
+const brandCache = new Map<number, { at: number; v: { name: string; logoUrl: string | null } }>();
+/** Name + DOCUMENTS logo (else the main logo) of a school, for e-mails. Cached 5 minutes. */
+export async function emailBrand(tid: number | null): Promise<{ name: string; logoUrl: string | null }> {
+  if (!tid) return { name: "Amashuri", logoUrl: null };
+  const hit = brandCache.get(tid);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.v;
+  const t = (await listTenants()).find((x) => x.tid === tid);
+  if (!t) return { name: "Amashuri", logoUrl: null };
+  let v = { name: t.name, logoUrl: null as string | null };
+  try {
+    const b: any = await brandingFor(t);
+    v = { name: b.school_name || t.name, logoUrl: b.logos?.documents ?? b.logos?.primary ?? null };
+  } catch (err) {
+    logger.warn("[parentDesk] e-mail branding unavailable", { tid, err });
+  }
+  brandCache.set(tid, { at: Date.now(), v });
+  return v;
 }
 
 export async function schoolName(tid: number | null): Promise<string> {

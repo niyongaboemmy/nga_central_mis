@@ -1008,7 +1008,34 @@ const StepChildren: React.FC<StepProps & { picked: DeskSchool[]; max: number; na
           {gradeSchool && gradeList === "loading" && <div className="h-[52px] animate-pulse rounded-2xl bg-slate-100 dark:bg-gray-800" aria-label={t.grade} />}
           {gradeSchool && Array.isArray(gradeList) && gradeList.length > 0 && (
             <Field label={t.grade} optional hint={t.gradeHint} ok={grade !== null}>
-              {(id, d) => (
+              {(id, d) =>
+                // Short names (N1, G5…) fit as tappable chips right in the window, so the
+                // Add/Cancel buttons stay in view; long or many names keep the search list.
+                gradeList.length <= 30 && gradeList.every((g) => g.label.length <= 5) ? (
+                  <div id={id} role="radiogroup" aria-label={t.grade} aria-describedby={d} className="grid grid-cols-5 gap-2 sm:grid-cols-6">
+                    {gradeList.map((g) => {
+                      const on = grade === g.id;
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          // Tap the chosen one again to clear it: the grade is optional.
+                          onClick={() => setGrade(on ? null : g.id)}
+                          className={cx(
+                            "inline-flex min-h-[44px] items-center justify-center rounded-full border text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-[40px]",
+                            on
+                              ? "border-blue-600 bg-blue-600 text-white"
+                              : "border-slate-200 text-slate-700 hover:border-blue-300 hover:bg-blue-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-blue-500/10",
+                          )}
+                        >
+                          {g.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
                 <CategorySelect
                   id={id}
                   describedBy={d}
@@ -1019,7 +1046,8 @@ const StepChildren: React.FC<StepProps & { picked: DeskSchool[]; max: number; na
                   inline
                   words={{ pick: t.gradePick, search: t.gradeSearch, none: t.gradeNone, title: t.grade, icon: GraduationCap }}
                 />
-              )}
+                )
+              }
             </Field>
           )}
           <button type="submit" hidden aria-hidden tabIndex={-1} />

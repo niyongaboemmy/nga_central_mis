@@ -23,7 +23,7 @@ import { PRIMARY_TENANT_ID, runWithTenant, type TenantCtx } from "../vendor/nga-
 import { ensurePlatform, platformUser, provisionSchool, removeSchool, sessionToken } from "../test/tenantMgmtFixtures";
 import { createRoleWithPermissions, createUser } from "../test/fixtures";
 import { parentDeskSweep } from "../services/parentDesk/sweep";
-import { invalidateSchoolDirectory } from "../services/parentDesk/directory";
+import { invalidateSchoolDirectory, shortGrade } from "../services/parentDesk/directory";
 import { dueAt } from "../services/parentDesk/intake";
 import { normPhone, validateSubmission } from "../services/parentDesk/validate";
 import { smsText } from "../services/parentDesk/channels";
@@ -75,6 +75,7 @@ const form = (over: Record<string, unknown> = {}) => ({
   category: "marks",
   subject: `Missing maths mark ${Math.random().toString(36).slice(2, 7)}`,
   description: "The report card shows no maths mark although she sat the exam on 4 November.",
+  language: "en",
   consent: true,
   ...over,
 });
@@ -121,7 +122,7 @@ describe("validation rules", () => {
       fields = e.fields;
     }
     expect(Object.keys(fields).sort()).toEqual(
-      ["category", "consent", "contactPref", "description", "email", "parentName", "phone", "relationship", "schools", "students.0.name", "subject"].sort(),
+      ["category", "consent", "contactPref", "description", "email", "language", "parentName", "phone", "relationship", "schools", "students.0.name", "subject"].sort(),
     );
   });
 
@@ -223,6 +224,14 @@ describe("one concern, two schools (D3)", () => {
     expect(ack[0].html).toContain(code);
   });
 
+  it("needs the form's language: Kinyarwanda or English only", async () => {
+    for (const language of [undefined, "", "fr", "sw"]) {
+      const r = await request(app).post("/parent-desk/cases").send(form({ language }));
+      expect(r.status).toBe(400);
+      expect(r.body.fields?.language ?? r.body.details?.language ?? JSON.stringify(r.body)).toMatch(/Kinyarwanda or English/);
+    }
+  });
+
   it("writes to a parent who used the form in Kinyarwanda in Kinyarwanda", async () => {
     sent.length = 0;
     const r = await request(app).post("/parent-desk/cases").send(form({ language: "rw" }));
@@ -231,7 +240,10 @@ describe("one concern, two schools (D3)", () => {
     const ack = sent.find((m) => m.subject.includes(r.body.data.cases[0].reference))!;
     expect(ack.subject).toMatch(/^Twakiriye: /);
     expect(ack.html).toContain('lang="rw"');
-    expect(ack.html).toContain("Kode yawe y'ibanga: " + r.body.data.accessCode);
+    // Branded card: the code under its own label, and the school's logo on top.
+    expect(ack.html).toContain("Kode yawe y'ibanga");
+    expect(ack.html).toContain(`>${r.body.data.accessCode}</span>`);
+    expect(ack.html).toContain("Byoherejwe na Amashuri");
     expect(ack.html).toContain("Kurikirana ikibazo cyanjye");
   });
 
@@ -372,6 +384,11 @@ describe("several concerns in one submission", () => {
 });
 
 describe("each child's grade", () => {
+  it("shortens grade names to N1, G10, Y1", () => {
+    expect(["Nursery 2", "Grade 10", "SPES Year 1", "Primary 3", "Senior 4", "Primary", "Kindergarten"].map(shortGrade))
+      .toEqual(["N2", "G10", "Y1", "P3", "S4", "Primary", "Kindergarten"]);
+  });
+
   it("lists a school's grades and keeps the picked one with the child", async () => {
     const prog = `Test Programme ${Date.now()}`;
     const ids = await runWithTenant(schoolCtx, async () => {
@@ -385,7 +402,8 @@ describe("each child's grade", () => {
     const g = await request(app).get(`/parent-desk/schools/${school.slug}/grades`);
     expect(g.status).toBe(200);
     const mine = g.body.data.filter((x: any) => x.program === prog);
-    expect(mine.map((x: any) => x.label.replace(`${prog} · `, ""))).toEqual(["Year 1", "Year 2"]);
+    // Short names in school order (owner 2026-12-13); "(programme)" only when two share a name.
+    expect(mine.map((x: any) => x.label.replace(` (${prog})`, ""))).toEqual(["Y1", "Y2"]);
     const year2 = Number(ids[1].grade_id);
 
     const r = await request(app)
