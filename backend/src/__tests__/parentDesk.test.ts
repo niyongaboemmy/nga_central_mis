@@ -75,6 +75,7 @@ const form = (over: Record<string, unknown> = {}) => ({
   category: "marks",
   subject: `Missing maths mark ${Math.random().toString(36).slice(2, 7)}`,
   description: "The report card shows no maths mark although she sat the exam on 4 November.",
+  language: "en",
   consent: true,
   ...over,
 });
@@ -121,7 +122,7 @@ describe("validation rules", () => {
       fields = e.fields;
     }
     expect(Object.keys(fields).sort()).toEqual(
-      ["category", "consent", "contactPref", "description", "email", "parentName", "phone", "relationship", "schools", "students.0.name", "subject"].sort(),
+      ["category", "consent", "contactPref", "description", "email", "language", "parentName", "phone", "relationship", "schools", "students.0.name", "subject"].sort(),
     );
   });
 
@@ -223,6 +224,14 @@ describe("one concern, two schools (D3)", () => {
     expect(ack[0].html).toContain(code);
   });
 
+  it("needs the form's language: Kinyarwanda or English only", async () => {
+    for (const language of [undefined, "", "fr", "sw"]) {
+      const r = await request(app).post("/parent-desk/cases").send(form({ language }));
+      expect(r.status).toBe(400);
+      expect(r.body.fields?.language ?? r.body.details?.language ?? JSON.stringify(r.body)).toMatch(/Kinyarwanda or English/);
+    }
+  });
+
   it("writes to a parent who used the form in Kinyarwanda in Kinyarwanda", async () => {
     sent.length = 0;
     const r = await request(app).post("/parent-desk/cases").send(form({ language: "rw" }));
@@ -233,7 +242,7 @@ describe("one concern, two schools (D3)", () => {
     expect(ack.html).toContain('lang="rw"');
     // Branded card: the code under its own label, and the school's logo on top.
     expect(ack.html).toContain("Kode yawe y'ibanga");
-    expect(ack.html).toContain(`>${r.body.data.accessCode}</div>`);
+    expect(ack.html).toContain(`>${r.body.data.accessCode}</span>`);
     expect(ack.html).toContain("Byoherejwe na Amashuri");
     expect(ack.html).toContain("Kurikirana ikibazo cyanjye");
   });

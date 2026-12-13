@@ -7,7 +7,7 @@
  * (libphonenumber "mobile" metadata), because replies will also go by SMS (D2).
  */
 import { CountryCode, isSupportedCountry, parsePhoneNumberFromString } from "libphonenumber-js/mobile";
-import { CATEGORIES, CONTACT_PREFS, LANGUAGES, LIMITS, RELATIONSHIPS } from "./constants";
+import { CATEGORIES, CONTACT_PREFS, LIMITS, PARENT_LANGUAGES, RELATIONSHIPS } from "./constants";
 
 export class ParentDeskError extends Error {
   constructor(
@@ -92,7 +92,7 @@ export interface SubmissionInput {
   phoneCountry: CountryCode;
   email: string;
   contactPref: (typeof CONTACT_PREFS)[number];
-  language: (typeof LANGUAGES)[number] | null;
+  language: (typeof PARENT_LANGUAGES)[number];
   students: Array<{ name: string; school: string; gradeId: number | null }>;
   category: string;
   subject: string;
@@ -150,8 +150,9 @@ export function validateSubmission(body: any): SubmissionInput {
   if (emailErr) f.email = emailErr;
   const contactPref = String(b.contactPref ?? "").toUpperCase();
   if (!(CONTACT_PREFS as readonly string[]).includes(contactPref)) f.contactPref = "Choose how the school should reach you.";
-  const language = b.language ? String(b.language).toLowerCase() : null;
-  if (language && !(LANGUAGES as readonly string[]).includes(language)) f.language = "Choose a language from the list.";
+  // Every e-mail and SMS follows this, so it must be one we write in: Kinyarwanda or English.
+  const language = b.language ? String(b.language).trim().toLowerCase() : null;
+  if (!language || !(PARENT_LANGUAGES as readonly string[]).includes(language)) f.language = "Choose Kinyarwanda or English.";
 
   const rawStudents: any[] = Array.isArray(b.students) ? b.students : [];
   const students: Array<{ name: string; school: string; gradeId: number | null }> = [];

@@ -57,6 +57,8 @@ export const PARENT_STATUS_LABEL: Record<CaseStatus, string> = {
 export const RELATIONSHIPS = ["MOTHER", "FATHER", "GUARDIAN", "OTHER"] as const;
 export const CONTACT_PREFS = ["CALL", "WHATSAPP", "EMAIL", "SMS"] as const;
 export const LANGUAGES = ["rw", "en", "fr"] as const;
+/** What a parent may choose today: every parent text exists in these two ("fr" is older cases only). */
+export const PARENT_LANGUAGES = ["rw", "en"] as const;
 
 /** Field limits, shared with the form (§3). */
 export const LIMITS = {
