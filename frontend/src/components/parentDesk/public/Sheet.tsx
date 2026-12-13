@@ -43,19 +43,28 @@ const Sheet: React.FC<{
   const drag = useDragControls();
   const startDrag = (e: React.PointerEvent) => phone && !reduced && drag.start(e);
 
+  // Callers pass a fresh onClose (and ref) on every render. Read them through refs so typing
+  // in a field (which re-renders the parent) never re-runs the open/close effect below: that
+  // used to move focus to the page behind and back on every keystroke, so Android's keyboard
+  // and the field jumped while the parent typed (2026-12-13).
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const focusRef = useRef(initialFocus);
+  focusRef.current = initialFocus;
+
   useEffect(() => {
     if (!open) return;
     back.current = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const timer = window.setTimeout(() => {
-      const el = initialFocus?.current ?? panel.current?.querySelector<HTMLElement>("input, textarea, [data-autofocus], button:not([data-close])");
+      const el = focusRef.current?.current ?? panel.current?.querySelector<HTMLElement>("input, textarea, [data-autofocus], button:not([data-close])");
       el?.focus();
     }, 60);
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
       }
       // Keep Tab inside the dialog.
       if (e.key === "Tab" && panel.current) {
@@ -74,7 +83,7 @@ const Sheet: React.FC<{
       document.removeEventListener("keydown", key, true);
       back.current?.focus?.();
     };
-  }, [open, onClose, initialFocus]);
+  }, [open]);
 
   const dragEnd = (_: unknown, info: PanInfo) => {
     if (info.offset.y > 110 || info.velocity.y > 600) onClose();
