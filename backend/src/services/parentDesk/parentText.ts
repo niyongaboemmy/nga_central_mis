@@ -26,12 +26,13 @@ const EN = {
   open: "Open my case",
   footer: "You get this e-mail because you raised a concern on the Parent Help Desk.",
   yourSchools: "Your schools",
+  concernsCount: (n: number) => `${n} concerns`,
 
   ackSubject: (subject: string, refs: string) => `Received: ${subject} (${refs})`,
   ackHeading: "We received your concern",
   ack: (a: AckInput) =>
     `Thank you, ${a.firstName}. We received your concern "${a.subject}".\n\n` +
-    `${a.many ? "It was sent as one case to each school:" : "Your case:"}\n${a.lines}\n\n` +
+    `${a.many ? "Each one is its own case:" : "Your case:"}\n${a.lines}\n\n` +
     `Your access code: ${a.code}\nKeep it private. With a reference and this code you can follow ${a.many ? "every case" : "your case"} and reply on the tracking page.\n\n` +
     (a.urgent
       ? "Because it is about a child's safety, the school's safeguarding team was told at once. If a child is in danger now, call 116 (child helpline) or 112 (police)."
@@ -74,12 +75,13 @@ const RW: typeof EN = {
   open: "Fungura ikibazo cyanjye",
   footer: "Wohererejwe iyi imeyili kuko watanze ikibazo ku rubuga rw'Ubufasha bw'Ababyeyi.",
   yourSchools: "Amashuri yawe",
+  concernsCount: (n: number) => `ibibazo ${n}`,
 
   ackSubject: (subject: string, refs: string) => `Twakiriye: ${subject} (${refs})`,
   ackHeading: "Twakiriye ikibazo cyawe",
   ack: (a: AckInput) =>
     `Murakoze, ${a.firstName}. Twakiriye ikibazo cyawe "${a.subject}".\n\n` +
-    `${a.many ? "Cyoherejwe kuri buri shuri ukwacyo:" : "Ikibazo cyawe:"}\n${a.lines}\n\n` +
+    `${a.many ? "Buri kimwe gifite nimero yacyo:" : "Ikibazo cyawe:"}\n${a.lines}\n\n` +
     `Kode yawe y'ibanga: ${a.code}\nNtuyimenyeshe undi muntu. Ukoresheje nimero y'ikibazo n'iyi kode, ushobora gukurikirana ${a.many ? "ibibazo byawe byose" : "ikibazo cyawe"} no gusubiza ku rubuga.\n\n` +
     (a.urgent
       ? "Kubera ko kireba umutekano w'umwana, itsinda ry'ishuri rishinzwe kurinda abana ryamenyeshejwe ako kanya. Niba hari umwana uri mu kaga ubu, hamagara 116 (ubufasha ku bana) cyangwa 112 (Polisi)."

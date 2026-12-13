@@ -375,12 +375,16 @@ const CaseDetail: React.FC<{
               {c.siblings.length > 0 && (
                 <section className="rounded-2xl bg-blue-50 p-3 text-sm text-blue-950 dark:bg-blue-500/10 dark:text-blue-50">
                   <p className="flex items-center gap-1.5 font-semibold">
-                    <Link2 className="h-4 w-4" aria-hidden /> Same parent, same concern, sent to {c.siblings.length + 1} schools
+                    <Link2 className="h-4 w-4" aria-hidden />{" "}
+                    {c.siblings.every((s) => s.subject === c.subject)
+                      ? `Same parent, same concern, sent to ${c.siblings.length + 1} schools`
+                      : `Sent together: ${c.siblings.length + 1} cases from this parent`}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {c.siblings.map((s) => (
                       <button key={s.id} type="button" onClick={() => onOpen?.(s.id)} className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 font-mono text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:bg-gray-900 dark:text-blue-300">
-                        {s.reference} · {STAFF_STATUS[s.status]}
+                        {s.reference}
+                        {s.subject && s.subject !== c.subject ? <span className="max-w-[14rem] truncate font-sans font-medium"> · {s.subject}</span> : null} · {STAFF_STATUS[s.status]}
                       </button>
                     ))}
                   </div>

@@ -457,10 +457,15 @@ export async function detail(a: DeskAccess, id: number) {
     if (t) for (const [uid, s] of await runWithTenant(t, () => staffByIds(kids.map((k) => k.student_user_id!).filter(Boolean)))) matchNames.set(uid, s.name);
   }
   const school = await schoolName(c.tenant_id);
-  const siblings =
+  // Cases sent in the same submission: other schools (central team only) and, for a school,
+  // the parent's other concerns to that same school.
+  const siblings = (
     a.scope === "PLATFORM"
-      ? (await listCases("c.submission_id = ? AND c.case_id <> ?", [c.submission_id, c.case_id])).map((s) => ({ id: s.case_id, reference: s.reference, status: s.status, tid: s.tenant_id }))
-      : [];
+      ? await listCases("c.submission_id = ? AND c.case_id <> ?", [c.submission_id, c.case_id])
+      : await listCases("c.submission_id = ? AND c.case_id <> ? AND c.tenant_id = ?", [c.submission_id, c.case_id, c.tenant_id])
+  )
+    .filter((s) => a.scope === "PLATFORM" || canSee(a, s))
+    .map((s) => ({ id: s.case_id, reference: s.reference, status: s.status, tid: s.tenant_id, subject: s.anonymised_at ? "" : s.subject }));
   const anon = !!c.anonymised_at;
   const actions: Action[] = ["reply", "note", "status", "assign", "triage", "escalate", "reject", "match", "returnToSchool"];
   return {

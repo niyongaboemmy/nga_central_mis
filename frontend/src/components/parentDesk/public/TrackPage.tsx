@@ -375,9 +375,13 @@ const OneCaseRail: React.FC<{ c: ParentCaseView }> = ({ c }) => {
   );
 };
 
+/** Several concerns in one submission: cases are told apart by title, not by school. */
+const severalConcerns = (cases: ParentCaseView[]) => new Set(cases.map((c) => c.subject)).size > 1;
+
 /** The list of cases on the left rail (desktop) when one code opens several schools. */
 export const CaseRail: React.FC<{ cases: ParentCaseView[]; active: number; setActive: (i: number) => void }> = ({ cases, active, setActive }) => {
   const { t } = useDeskText();
+  const several = severalConcerns(cases);
   return (
     <div>
       <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-400">{t.yourCases}</p>
@@ -396,9 +400,10 @@ export const CaseRail: React.FC<{ cases: ParentCaseView[]; active: number; setAc
             >
               <SchoolMark c={x} size="h-9 w-9" />
               <span className="min-w-0 flex-1">
-                <span className={cx("block truncate text-sm font-semibold", i === active && "text-blue-800 dark:text-blue-200")}>{x.school.name}</span>
+                <span className={cx("block truncate text-sm font-semibold", i === active && "text-blue-800 dark:text-blue-200")}>{several ? x.subject : x.school.name}</span>
                 <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-gray-400">
-                  {x.reference} · {t.status[x.status] ?? x.statusLabel}
+                  {several ? `${x.school.name} · ` : `${x.reference} · `}
+                  {t.status[x.status] ?? x.statusLabel}
                 </span>
               </span>
               {x.status === "AWAITING_PARENT" && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" aria-label={t.needsReply} />}
@@ -506,7 +511,7 @@ const CasesView: React.FC<{
                   i === active ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-700 dark:border-gray-700 dark:text-gray-200",
                 )}
               >
-                {x.school.name}
+                <span className="max-w-[14rem] truncate">{severalConcerns(cases) ? x.subject : x.school.name}</span>
                 {x.status === "AWAITING_PARENT" && <span className={cx("h-2 w-2 rounded-full", i === active ? "bg-white" : "bg-amber-500")} aria-label={t.needsReply} />}
               </button>
             ))}

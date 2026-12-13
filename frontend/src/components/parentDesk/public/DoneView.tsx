@@ -19,6 +19,7 @@ export const whenIn = (lang: string, iso: string, opts: Intl.DateTimeFormatOptio
 
 const DoneView: React.FC<{ result: Submitted; onAnother: () => void }> = ({ result, onAnother }) => {
   const { t, lang } = useDeskText();
+  const several = new Set(result.cases.map((c) => c.subject ?? "")).size > 1;
   const { showToast } = useToast();
   const emailed = result.receipt?.emailed ?? true;
   const email = result.receipt?.to ?? "";
@@ -26,7 +27,7 @@ const DoneView: React.FC<{ result: Submitted; onAnother: () => void }> = ({ resu
   const [copied, setCopied] = useState(false);
   const text = [
     `Amashuri · ${t.desk}`,
-    ...result.cases.map((c) => `${c.reference} · ${c.school.name} (${c.students.join(", ")})`),
+    ...result.cases.map((c) => `${c.reference} · ${several && c.subject ? `${c.subject} · ` : ""}${c.school.name} (${c.students.join(", ")})`),
     `${t.accessCode}: ${result.accessCode}`,
     `${t.textTrack}: ${window.location.origin}/parents/track?ref=${result.cases[0]?.reference ?? ""}`,
   ].join("\n");
@@ -107,7 +108,8 @@ const DoneView: React.FC<{ result: Submitted; onAnother: () => void }> = ({ resu
                 <span className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">{c.reference}</span>
                 {c.priority === "URGENT" && <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">{t.urgent}</span>}
               </div>
-              <p className="mt-1 font-semibold">{c.handledBy === "AMASHURI" ? t.amashuriSupport : c.school.name}</p>
+              {several && c.subject && <p className="mt-1 font-semibold [overflow-wrap:anywhere]">{c.subject}</p>}
+              <p className={several ? "text-sm font-medium text-slate-700 dark:text-gray-200" : "mt-1 font-semibold"}>{c.handledBy === "AMASHURI" ? t.amashuriSupport : c.school.name}</p>
               <p className="text-sm text-slate-600 dark:text-gray-300">{c.students.join(", ")}</p>
               <p className={cx("mt-2 text-xs", "text-slate-500 dark:text-gray-400")}>{t.replyBy(whenIn(lang, c.dueAt))}</p>
             </li>
