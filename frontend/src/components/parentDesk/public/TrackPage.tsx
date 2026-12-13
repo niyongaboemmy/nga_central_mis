@@ -607,10 +607,11 @@ const CasesView: React.FC<{
                 detail(
                   t.childrenLabel,
                   <ul className="-my-0.5 flex flex-wrap gap-1.5">
-                    {c.students.map((n) => (
+                    {c.students.map((n, k) => (
                       <li key={n} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-medium text-slate-800 dark:bg-gray-800 dark:text-gray-100">
                         <UserRound className="h-3.5 w-3.5 text-slate-500 dark:text-gray-400" aria-hidden />
                         {n}
+                        {c.grades?.[k] && <span className="font-normal text-slate-500 dark:text-gray-400">· {c.grades[k]}</span>}
                       </li>
                     ))}
                   </ul>,
@@ -620,7 +621,7 @@ const CasesView: React.FC<{
             </dl>
             {!!c.description && (
               <div className="mt-4 border-t border-slate-100 pt-4 dark:border-gray-800">
-                <p className="mb-1.5 text-xs font-medium text-slate-500 dark:text-gray-400">{t.what}</p>
+                <p className="mb-1.5 text-xs font-medium text-slate-500 dark:text-gray-400">{t.whatShort}</p>
                 <Description key={c.reference} text={c.description} />
               </div>
             )}

@@ -10,7 +10,7 @@ import { TenantCtx } from "../../vendor/nga-tenancy";
 import logger from "../../utils/logger";
 import { CATEGORIES, categoryOf, DEFAULT_RESPONSE_HOURS, Priority, URGENT_RESPONSE_HOURS } from "./constants";
 import { ParentDeskError, SubmissionInput, validateSubmission } from "./validate";
-import { openTenantBySlug, schoolName } from "./directory";
+import { gradesOf, openTenantBySlug, schoolName } from "./directory";
 import { addEvent, CaseRow, casesOfSubmission, codeHash, exec, rows, settingsFor, sha256, tx, utc } from "./store";
 import { deliverToParent, parentEmailHtml, sendParentEmail, smsAvailableFor, trackUrl } from "./channels";
 import { notifyCentral, notifySchool } from "./notify";
@@ -41,7 +41,7 @@ export interface SubmitResult {
   accessCode: string;
   /** The confirmation e-mail: sent, or not (the parent then keeps the code from the screen). */
   receipt: { emailed: boolean; to: string };
-  cases: Array<{ reference: string; subject: string; school: { slug: string; name: string }; students: string[]; priority: Priority; dueAt: string; handledBy: "SCHOOL" | "AMASHURI" }>;
+  cases: Array<{ reference: string; subject: string; school: { slug: string; name: string }; students: string[]; grades: Array<string | null>; priority: Priority; dueAt: string; handledBy: "SCHOOL" | "AMASHURI" }>;
 }
 
 export async function submit(body: any, meta: { ip?: string | null } = {}): Promise<SubmitResult> {
@@ -55,6 +55,19 @@ export async function submit(body: any, meta: { ip?: string | null } = {}): Prom
     if (!t) throw new ParentDeskError(400, "VALIDATION", "Please check the highlighted fields.", { schools: "One of the schools you picked can't receive concerns right now." });
     tenants.push(t);
   }
+  // A picked grade must be one of that school's grades; the label is kept with the case.
+  const gradeLabel = new Map<string, string>();
+  const badGrade: Record<string, string> = {};
+  for (const t of tenants) {
+    const grades = input.students.some((k) => k.school === t.slug && k.gradeId !== null) ? await gradesOf(t) : [];
+    input.students.forEach((k, i) => {
+      if (k.school !== t.slug || k.gradeId === null) return;
+      const g = grades.find((x) => x.id === k.gradeId);
+      if (g) gradeLabel.set(`${t.slug}|${k.gradeId}`, g.label);
+      else badGrade[`students.${i}.grade`] = "Choose a grade from the list.";
+    });
+  }
+  if (Object.keys(badGrade).length) throw new ParentDeskError(400, "VALIDATION", "Please check the highlighted fields.", badGrade);
   if (input.contactPref === "SMS" && !(await Promise.all(tenants.map((t) => smsAvailableFor(t.tid)))).every(Boolean)) {
     throw new ParentDeskError(400, "VALIDATION", "Please check the highlighted fields.", { contactPref: "SMS replies aren't available yet. Choose another way." });
   }
@@ -105,7 +118,13 @@ export async function submit(body: any, meta: { ip?: string | null } = {}): Prom
       await exec("UPDATE ParentCase SET reference = ? WHERE case_id = ?", [referenceOf(r.insertId, now), r.insertId], c);
       const kids = input.students.filter((k) => k.school === t.slug);
       for (const [i, k] of kids.entries()) {
-        await exec("INSERT INTO ParentCaseStudent (case_id, position, student_name) VALUES (?,?,?)", [r.insertId, i + 1, k.name], c);
+        await exec("INSERT INTO ParentCaseStudent (case_id, position, student_name, grade_id, grade_name) VALUES (?,?,?,?,?)", [
+          r.insertId,
+          i + 1,
+          k.name,
+          k.gradeId,
+          k.gradeId === null ? null : (gradeLabel.get(`${t.slug}|${k.gradeId}`) ?? null),
+        ], c);
       }
       await exec("INSERT INTO ParentCaseLink (token, submission_id, case_id, created_at) VALUES (?,?,?,?)", [linkToken(), s.insertId, r.insertId, utc(now)], c);
       await addEvent(
@@ -122,6 +141,10 @@ export async function submit(body: any, meta: { ip?: string | null } = {}): Prom
   const names = new Map<number, string>();
   for (const c of cases) names.set(c.case_id, await schoolName(c.tenant_id));
   const kidsBy = (c: CaseRow) => input.students.filter((k) => k.school === tenants.find((t) => t.tid === c.tenant_id)?.slug).map((k) => k.name);
+  const gradesBy = (c: CaseRow) => {
+    const slug = tenants.find((t) => t.tid === c.tenant_id)?.slug;
+    return input.students.filter((k) => k.school === slug).map((k) => (k.gradeId === null ? null : (gradeLabel.get(`${slug}|${k.gradeId}`) ?? null)));
+  };
 
   // The parent waits for the confirmation e-mail (bounded) so the screen can say it went;
   // the staff notices run behind.
@@ -139,6 +162,7 @@ export async function submit(body: any, meta: { ip?: string | null } = {}): Prom
       subject: c.subject,
       school: { slug: tenants.find((t) => t.tid === c.tenant_id)?.slug ?? "", name: names.get(c.case_id) ?? "" },
       students: kidsBy(c),
+      grades: gradesBy(c),
       priority: c.priority,
       dueAt: c.first_response_due_at,
       handledBy: c.route,

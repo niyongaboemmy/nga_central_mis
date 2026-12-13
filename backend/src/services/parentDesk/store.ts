@@ -101,14 +101,14 @@ export async function listCases(where: string, params: unknown[], order = "c.cre
   return (await rows(`SELECT ${CASE_COLS} FROM ParentCase c WHERE ${where} ORDER BY ${order} LIMIT ${Math.min(500, Math.max(1, limit))}`, params)).map(numify);
 }
 
-export interface StudentRow { position: number; student_name: string; student_user_id: number | null }
+export interface StudentRow { position: number; student_name: string; student_user_id: number | null; grade_name: string | null }
 export async function studentsOf(caseIds: number[]): Promise<Map<number, StudentRow[]>> {
   const out = new Map<number, StudentRow[]>();
   if (!caseIds.length) return out;
-  const r = await rows<any>("SELECT case_id, position, student_name, student_user_id FROM ParentCaseStudent WHERE case_id IN (?) ORDER BY case_id, position", [caseIds]);
+  const r = await rows<any>("SELECT case_id, position, student_name, student_user_id, grade_name FROM ParentCaseStudent WHERE case_id IN (?) ORDER BY case_id, position", [caseIds]);
   for (const s of r) {
     const list = out.get(Number(s.case_id)) ?? [];
-    list.push({ position: Number(s.position), student_name: String(s.student_name), student_user_id: s.student_user_id === null ? null : Number(s.student_user_id) });
+    list.push({ position: Number(s.position), student_name: String(s.student_name), student_user_id: s.student_user_id === null ? null : Number(s.student_user_id), grade_name: s.grade_name ?? null });
     out.set(Number(s.case_id), list);
   }
   return out;

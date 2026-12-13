@@ -23,8 +23,13 @@ const CategorySelect: React.FC<{
   error?: string | null;
   onChange: (key: string) => void;
   onBlur?: () => void;
-}> = ({ id, describedBy, categories, icons, value, error, onChange, onBlur }) => {
+  /** Other lists (a school's grades) reuse the dropdown with their own wording and icon. */
+  /** Inside a window (sheet/dialog): open the list in place so the window does not cut it off. */
+  inline?: boolean;
+  words?: { pick: string; search: string; none: (q: string) => string; title: string; icon: LucideIcon };
+}> = ({ id, describedBy, categories, icons, value, error, onChange, onBlur, words, inline }) => {
   const { t } = useDeskText();
+  const w = words ?? { pick: t.pickTopic, search: t.searchTopic, none: t.noTopic, title: t.about, icon: HelpCircle };
   const m = useMotion();
   const phone = useIsPhone();
   const [open, setOpen] = useState(false);
@@ -42,7 +47,7 @@ const CategorySelect: React.FC<{
     return categories.filter((c) => [TEXT.en.categories[c.key], TEXT.rw.categories[c.key], c.label].some((x) => x && fold(x).includes(s)));
   }, [q, categories]);
   const current = categories.find((c) => c.key === value);
-  const Icon = current ? (icons[current.key] ?? HelpCircle) : null;
+  const Icon = current ? (icons[current.key] ?? w.icon) : null;
 
   useEffect(() => {
     if (!open) return;
@@ -86,8 +91,8 @@ const CategorySelect: React.FC<{
         value={q}
         onChange={(e) => (setQ(e.target.value), setHi(0))}
         onKeyDown={onKey}
-        placeholder={t.searchTopic}
-        aria-label={t.searchTopic}
+        placeholder={w.search}
+        aria-label={w.search}
         aria-controls={listId}
         aria-activedescendant={shown[hi] ? `${listId}-${shown[hi].key}` : undefined}
         role="combobox"
@@ -98,9 +103,9 @@ const CategorySelect: React.FC<{
   );
 
   const list = (
-    <ul id={listId} role="listbox" aria-label={t.about} className={cx("overflow-y-auto overscroll-contain", phone ? "mt-3 space-y-1" : "mt-2 max-h-72 space-y-0.5")}>
+    <ul id={listId} role="listbox" aria-label={w.title} className={cx("overflow-y-auto overscroll-contain", phone ? "mt-3 space-y-1" : "mt-2 max-h-72 space-y-0.5")}>
       {shown.map((c, i) => {
-        const I = icons[c.key] ?? HelpCircle;
+        const I = icons[c.key] ?? w.icon;
         const on = c.key === value;
         return (
           <li
@@ -127,7 +132,7 @@ const CategorySelect: React.FC<{
           </li>
         );
       })}
-      {!shown.length && <li className="px-3 py-6 text-center text-sm text-slate-500">{t.noTopic(q)}</li>}
+      {!shown.length && <li className="px-3 py-6 text-center text-sm text-slate-500">{w.none(q)}</li>}
     </ul>
   );
 
@@ -152,19 +157,19 @@ const CategorySelect: React.FC<{
         <span className={cx("flex h-8 w-8 shrink-0 items-center justify-center rounded-full", current ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-400 dark:bg-gray-800")}>
           {Icon ? <Icon className="h-4 w-4" aria-hidden /> : <Search className="h-4 w-4" aria-hidden />}
         </span>
-        <span className={cx("min-w-0 flex-1 text-base sm:text-sm", current ? "font-medium text-slate-900 dark:text-white" : "text-slate-400 dark:text-gray-500")}>{current ? label(current) : t.pickTopic}</span>
+        <span className={cx("min-w-0 flex-1 text-base sm:text-sm", current ? "font-medium text-slate-900 dark:text-white" : "text-slate-400 dark:text-gray-500")}>{current ? label(current) : w.pick}</span>
         <ChevronDown className={cx("h-4 w-4 shrink-0 text-slate-400 transition-transform", open && "rotate-180")} aria-hidden />
       </button>
 
       {phone ? (
-        <Sheet open={open} onClose={close} title={t.about} closeLabel={t.close} initialFocus={search as React.RefObject<HTMLElement>}>
+        <Sheet open={open} onClose={close} title={w.title} closeLabel={t.close} initialFocus={search as React.RefObject<HTMLElement>}>
           {searchBox}
           {list}
         </Sheet>
       ) : (
         <AnimatePresence>
           {open && (
-            <motion.div {...m("reveal")} className="absolute left-0 right-0 z-30 mt-1.5 rounded-2xl border border-slate-200 bg-white p-2 dark:border-gray-700 dark:bg-gray-900">
+            <motion.div {...m("reveal")} className={cx(inline ? "relative mt-1.5" : "absolute left-0 right-0 z-30 mt-1.5", "rounded-2xl border border-slate-200 bg-white p-2 dark:border-gray-700 dark:bg-gray-900")}>
               {searchBox}
               {list}
             </motion.div>

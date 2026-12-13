@@ -67,6 +67,7 @@ export async function parentView(submissionId: number) {
           description: c.anonymised_at ? "" : c.description,
           proposedSolution: c.anonymised_at ? null : c.proposed_solution,
           students: c.anonymised_at ? [] : (kids.get(c.case_id) ?? []).map((k) => k.student_name),
+          grades: c.anonymised_at ? [] : (kids.get(c.case_id) ?? []).map((k) => k.grade_name),
           urgent: c.priority === "URGENT",
           status: c.status,
           statusLabel: PARENT_STATUS_LABEL[c.status],

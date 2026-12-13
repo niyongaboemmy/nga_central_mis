@@ -74,27 +74,27 @@ const RW: typeof EN = {
   track: "Kurikirana ikibazo cyanjye",
   open: "Fungura ikibazo cyanjye",
   footer: "Wohererejwe iyi imeyili kuko watanze ikibazo ku rubuga rw'Ubufasha bw'Ababyeyi.",
-  yourSchools: "Amashuri yawe",
-  concernsCount: (n: number) => `ibibazo ${n}`,
+  yourSchools: "Porogaramu zawe",
+  concernsCount: (n: number) => `ibibazo/ibyifuzo ${n}`,
 
   ackSubject: (subject: string, refs: string) => `Twakiriye: ${subject} (${refs})`,
   ackHeading: "Twakiriye ikibazo cyawe",
   ack: (a: AckInput) =>
     `Murakoze, ${a.firstName}. Twakiriye ikibazo cyawe "${a.subject}".\n\n` +
     `${a.many ? "Buri kimwe gifite nimero yacyo:" : "Ikibazo cyawe:"}\n${a.lines}\n\n` +
-    `Kode yawe y'ibanga: ${a.code}\nNtuyimenyeshe undi muntu. Ukoresheje nimero y'ikibazo n'iyi kode, ushobora gukurikirana ${a.many ? "ibibazo byawe byose" : "ikibazo cyawe"} no gusubiza ku rubuga.\n\n` +
+    `Kode yawe y'ibanga: ${a.code}\nNtuyimenyeshe undi muntu. Ukoresheje nimero y'ikibazo n'iyi kode, ushobora gukurikirana ${a.many ? "ibibazo/ibyifuzo byawe byose" : "ikibazo cyawe"} no gusubiza ku rubuga.\n\n` +
     (a.urgent
-      ? "Kubera ko kireba umutekano w'umwana, itsinda ry'ishuri rishinzwe kurinda abana ryamenyeshejwe ako kanya. Niba hari umwana uri mu kaga ubu, hamagara 116 (ubufasha ku bana) cyangwa 112 (Polisi)."
+      ? "Kubera ko kireba umutekano w'umwana, itsinda rya porogaramu rishinzwe kurinda abana ryamenyeshejwe ako kanya. Niba hari umwana uri mu kaga ubu, hamagara 116 (ubufasha ku bana) cyangwa 112 (Polisi)."
       : a.amashuri
         ? "Itsinda ry'ubufasha rya Amashuri rizagusubiza mu minsi 2 y'akazi."
-        : "Ishuri rigerageza gusubiza mu minsi 2 y'amasomo. Tuzakoherereza imeyili igihe cyose hari amakuru mashya."),
+        : "Porogaramu igerageza gusubiza mu minsi 2 y'amasomo. Tuzakoherereza imeyili igihe cyose hari amakuru mashya."),
 
-  replyHeading: "Ishuri ryasubije ikibazo cyawe",
-  awaitingHeading: "Ishuri rikeneye igisubizo cyawe",
+  replyHeading: "Porogaramu yasubije ikibazo cyawe",
+  awaitingHeading: "Porogaramu ikeneye igisubizo cyawe",
   resolvedHeading: "Ikibazo cyawe cyakemutse",
   resolvedTail: "Niba bitagikemuye, subiza ku rubuga rwo gukurikirana mu minsi 14 kugira ngo ikibazo cyongere gifungurwe.",
-  reviewHeading: "Ishuri ryatangiye gusuzuma ikibazo cyawe",
-  review: (school: string, amashuri: boolean) => `${amashuri ? "Itsinda ry'ubufasha rya Amashuri" : `Ishuri ${school}`} ryatangiye gusuzuma ikibazo cyawe. Uzahabwa imeyili igihe cyose hari igisubizo.`,
+  reviewHeading: "Porogaramu yatangiye gusuzuma ikibazo cyawe",
+  review: (school: string, amashuri: boolean) => `${amashuri ? "Itsinda ry'ubufasha rya Amashuri ryatangiye" : `${school} yatangiye`} gusuzuma ikibazo cyawe. Uzahabwa imeyili igihe cyose hari igisubizo.`,
   reopenedHeading: "Ikibazo cyawe cyongeye gufungurwa",
   reopened: "Itsinda ryongeye gufungura ikibazo cyawe kandi rirongera kugikurikirana.",
   closedHeading: "Ikibazo cyawe cyafunzwe",
@@ -102,11 +102,11 @@ const RW: typeof EN = {
   autoClosed: (days: number) => `Ikibazo cyawe cyafunzwe nyuma y'iminsi ${days} gikemutse. Niba ugikeneye ubufasha, tanga ikindi kibazo.`,
   duplicate: "Iki kibazo gisubiramo ikindi wohereje, ni yo mpamvu cyafunzwe. Ikindi kibazo kiracyakurikiranwa.",
   amashuriHeading: "Amashuri yinjiye mu kibazo cyawe",
-  amashuri: "Itsinda ry'ubufasha rya Amashuri ubu rikurikiranye ikibazo cyawe rifatanyije n'ishuri.",
+  amashuri: "Itsinda ry'ubufasha rya Amashuri ubu rikurikiranye ikibazo cyawe rifatanyije na porogaramu.",
 
   codeSubject: "Kode yawe y'ibanga y'Ubufasha bw'Ababyeyi",
   codeHeading: "Kode yawe nshya y'ibanga",
-  code: (code: string, refs: string) => `Kode yawe nshya y'ibanga ni ${code}.\nIya mbere ntigikora.\n\nIbibazo byawe: ${refs}`,
+  code: (code: string, refs: string) => `Kode yawe nshya y'ibanga ni ${code}.\nIya mbere ntigikora.\n\nIbibazo/Ibyifuzo byawe: ${refs}`,
 
   sms: {
     ACK: "ryakiriye ikibazo cyawe",

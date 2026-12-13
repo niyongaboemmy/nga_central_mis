@@ -93,7 +93,7 @@ export interface SubmissionInput {
   email: string;
   contactPref: (typeof CONTACT_PREFS)[number];
   language: (typeof LANGUAGES)[number] | null;
-  students: Array<{ name: string; school: string }>;
+  students: Array<{ name: string; school: string; gradeId: number | null }>;
   category: string;
   subject: string;
   description: string;
@@ -154,16 +154,18 @@ export function validateSubmission(body: any): SubmissionInput {
   if (language && !(LANGUAGES as readonly string[]).includes(language)) f.language = "Choose a language from the list.";
 
   const rawStudents: any[] = Array.isArray(b.students) ? b.students : [];
-  const students: Array<{ name: string; school: string }> = [];
+  const students: Array<{ name: string; school: string; gradeId: number | null }> = [];
   if (!rawStudents.length) f.students = "Add at least one child.";
   else if (rawStudents.length > LIMITS.maxStudents) f.students = `At most ${LIMITS.maxStudents} children.`;
   else {
     rawStudents.forEach((s, i) => {
       const err = checkName(s?.name, LIMITS.studentNameMin, LIMITS.studentNameMax, false);
       const school = schools.length === 1 ? schools[0] : cleanLine(s?.school).toLowerCase();
+      const g = s?.gradeId === undefined || s?.gradeId === null || s?.gradeId === "" ? null : Number(s.gradeId);
       if (err) f[`students.${i}.name`] = err;
       else if (!schools.includes(school)) f[`students.${i}.school`] = "Choose this child's school.";
-      else students.push({ name: cleanLine(s.name), school });
+      else if (g !== null && !(Number.isInteger(g) && g > 0)) f[`students.${i}.grade`] = "Choose a grade from the list.";
+      else students.push({ name: cleanLine(s.name), school, gradeId: g });
     });
     const seen = new Set<string>();
     students.forEach((s, i) => {
