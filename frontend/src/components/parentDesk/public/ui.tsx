@@ -223,7 +223,7 @@ export const StepCard: React.FC<{ title: string; kicker?: string; aside?: React.
       <div className="max-w-3xl">{children}</div>
     </div>
     {footer && (
-      <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-gray-800 dark:bg-gray-900/95 sm:px-6 lg:static lg:rounded-b-2xl lg:px-8 lg:py-4">
+      <div className="sticky bottom-0 z-10 flex items-center justify-between gap-3 border-t border-slate-100 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur dark:border-gray-800 dark:bg-gray-900/95 sm:px-6 lg:static lg:rounded-b-2xl lg:px-8 lg:py-4 lg:pb-4">
         {footer}
       </div>
     )}

@@ -172,8 +172,9 @@ describe("Parent Help Desk form", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Add a child/ }));
     const sheet = await screen.findByRole("dialog", { name: "Add a child" });
     fireEvent.change(within(sheet).getByLabelText(/Child's full name/), { target: { value: "Keza Ineza" } });
-    fireEvent.click(await within(sheet).findByRole("button", { name: /^Grade/ }));
-    fireEvent.click(screen.getByRole("option", { name: /G2/ }));
+    // Short grade names show as chips right in the window (no second list on top).
+    fireEvent.click(await within(sheet).findByRole("radio", { name: "G2" }));
+    expect(within(sheet).getByRole("radio", { name: "G2" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(within(sheet).getByRole("button", { name: /^Add$/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(desk.grades).toHaveBeenCalledWith("lake-view");
