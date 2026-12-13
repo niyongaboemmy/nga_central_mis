@@ -231,7 +231,10 @@ describe("one concern, two schools (D3)", () => {
     const ack = sent.find((m) => m.subject.includes(r.body.data.cases[0].reference))!;
     expect(ack.subject).toMatch(/^Twakiriye: /);
     expect(ack.html).toContain('lang="rw"');
-    expect(ack.html).toContain("Kode yawe y'ibanga: " + r.body.data.accessCode);
+    // Branded card: the code under its own label, and the school's logo on top.
+    expect(ack.html).toContain("Kode yawe y'ibanga");
+    expect(ack.html).toContain(`>${r.body.data.accessCode}</div>`);
+    expect(ack.html).toContain("Byoherejwe na Amashuri");
     expect(ack.html).toContain("Kurikirana ikibazo cyanjye");
   });
 

@@ -26,6 +26,20 @@ const EN = {
   open: "Open my case",
   footer: "You get this e-mail because you raised a concern on the Parent Help Desk.",
   yourSchools: "Your schools",
+  orOpen: "Button not working? Open this link:",
+  sentBy: "Sent by Amashuri",
+  ackIntro: (first: string, subject: string) => `Thank you, ${first}. We received your concern "${subject}".`,
+  caseLabel: "Your case",
+  codeLabel: "Your access code",
+  codeNote: (many: boolean) => `Keep it private. With a reference and this code you can follow ${many ? "every case" : "your case"} and reply on the tracking page.`,
+  ackNext: (a: { urgent: boolean; amashuri: boolean }): string =>
+    a.urgent
+      ? "Because it is about a child's safety, the school's safeguarding team was told at once. If a child is in danger now, call 116 (child helpline) or 112 (police)."
+      : a.amashuri
+        ? "Amashuri support will reply within 2 working days."
+        : "The school aims to reply within 2 school days. We will e-mail you each time there is news.",
+  codeIntro: "Here is your new access code. The old one no longer works.",
+  casesWord: "Your cases",
   concernsCount: (n: number) => `${n} concerns`,
 
   ackSubject: (subject: string, refs: string) => `Received: ${subject} (${refs})`,
@@ -75,6 +89,20 @@ const RW: typeof EN = {
   open: "Fungura ikibazo cyanjye",
   footer: "Wohererejwe iyi imeyili kuko watanze ikibazo ku rubuga rw'Ubufasha bw'Ababyeyi.",
   yourSchools: "Porogaramu zawe",
+  orOpen: "Niba buto idakora, fungura iyi link:",
+  sentBy: "Byoherejwe na Amashuri",
+  ackIntro: (first: string, subject: string) => `Murakoze, ${first}. Twakiriye ikibazo cyawe "${subject}".`,
+  caseLabel: "Ikibazo cyawe",
+  codeLabel: "Kode yawe y'ibanga",
+  codeNote: (many: boolean) => `Ntuyimenyeshe undi muntu. Ukoresheje nimero y'ikibazo n'iyi kode, ushobora gukurikirana ${many ? "ibibazo/ibyifuzo byawe byose" : "ikibazo cyawe"} no gusubiza ku rubuga.`,
+  ackNext: (a: { urgent: boolean; amashuri: boolean }): string =>
+    a.urgent
+      ? "Kubera ko kireba umutekano w'umwana, itsinda rya porogaramu rishinzwe kurinda abana ryamenyeshejwe ako kanya. Niba hari umwana uri mu kaga ubu, hamagara 116 (ubufasha ku bana) cyangwa 112 (Polisi)."
+      : a.amashuri
+        ? "Itsinda ry'ubufasha rya Amashuri rizagusubiza mu minsi 2 y'akazi."
+        : "Porogaramu igerageza gusubiza mu minsi 2 y'amasomo. Tuzakoherereza imeyili igihe cyose hari amakuru mashya.",
+  codeIntro: "Dore kode yawe nshya y'ibanga. Iya mbere ntigikora.",
+  casesWord: "Ibibazo/Ibyifuzo byawe",
   concernsCount: (n: number) => `ibibazo/ibyifuzo ${n}`,
 
   ackSubject: (subject: string, refs: string) => `Twakiriye: ${subject} (${refs})`,

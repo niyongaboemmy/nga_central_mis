@@ -13,7 +13,7 @@
  *          on the tracking page and in the e-mail.
  */
 import crypto from "crypto";
-import emailService, { productName } from "../../utils/email";
+import emailService from "../../utils/email";
 import logger from "../../utils/logger";
 import { CaseRow, exec, rows, settingFor, utc } from "./store";
 import { langOf, parentText } from "./parentText";
@@ -28,20 +28,75 @@ export const shortUrl = (token: string) => `${siteBase()}/p/${token}`;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-/** One branded e-mail: school name on top, the text, a button to the tracking page. */
 /** The one-tap link: the key rides in the fragment, never sent to a server. */
 export const openUrl = (key: string) => `${siteBase()}/parents/track#k=${key}`;
+/** Amashuri's own logo, for e-mails that speak for several schools or for Amashuri. */
+export const amashuriLogoUrl = () => `${siteBase()}/amashuri/logo-light.png`;
 
-export function parentEmailHtml(input: { schoolName: string; heading: string; text: string; reference?: string; button?: string; footer?: string; lang?: unknown; openKey?: string }) {
+export interface EmailFact {
+  label: string;
+  value: string;
+  /** The access code: big, spaced, blue. */
+  code?: boolean;
+  /** A short line under the value. */
+  sub?: string;
+}
+
+/**
+ * One branded e-mail, built with tables and inline styles so Gmail, Outlook and phone mail
+ * apps all show it the same way: the school's DOCUMENTS logo on top (owner 2026-12-13;
+ * falls back to its name), a blue "Parent Help Desk" pill, the heading, the text, a card
+ * with the reference / access code, an optional callout, then a pill button with the
+ * plain link under it. Blue only, no shadows (house rules).
+ */
+export function parentEmailHtml(input: {
+  schoolName: string;
+  logoUrl?: string | null;
+  heading: string;
+  text: string;
+  reference?: string;
+  facts?: EmailFact[];
+  note?: { text: string; urgent?: boolean } | null;
+  button?: string;
+  footer?: string;
+  lang?: unknown;
+  openKey?: string;
+}) {
   const href = input.openKey ? openUrl(input.openKey) : trackUrl(input.reference);
   const t = parentText(input.lang);
-  return `<div lang="${langOf(input.lang)}" style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:560px;margin:auto;padding:24px;color:#111827">
-<p style="margin:0 0 4px;font-size:13px;color:#4b5563">${esc(input.schoolName)} · ${esc(t.desk)}</p>
-<h2 style="margin:0 0 14px;font-size:20px">${esc(input.heading)}</h2>
-<div style="font-size:15px;line-height:1.55;white-space:pre-line;color:#1f2937">${esc(input.text)}</div>
-${input.reference ? `<p style="margin:18px 0 0;font-size:13px;color:#4b5563">${esc(t.reference)}: <b>${esc(input.reference)}</b></p>` : ""}
-<p style="margin:18px 0"><a href="${esc(href)}" style="display:inline-block;background:#2563eb;color:#fff;padding:11px 20px;border-radius:999px;text-decoration:none;font-weight:600">${esc(input.button ?? t.track)}</a></p>
-<p style="color:#6b7280;font-size:12px;margin-top:24px">${esc(input.footer ?? t.footer)} · ${esc(productName())}</p></div>`;
+  const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const facts = input.facts ?? (input.reference ? [{ label: t.reference, value: input.reference }] : []);
+  const logo = input.logoUrl
+    ? `<img src="${esc(input.logoUrl)}" alt="${esc(input.schoolName)}" height="56" style="display:block;height:56px;max-height:56px;width:auto;max-width:240px;border:0;outline:none">`
+    : `<div style="font-size:18px;font-weight:700;color:#0f172a;letter-spacing:-0.01em">${esc(input.schoolName)}</div>`;
+  const factRows = facts
+    .map(
+      (f, i) => `<tr><td style="padding:${i ? "14px" : "0"} 0 0;${i ? "border-top:1px solid #e2e8f0;" : ""}">
+<div style="font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.06em">${esc(f.label)}</div>
+<div style="margin-top:4px;${f.code ? "font-family:'SF Mono',Menlo,Consolas,monospace;font-size:28px;letter-spacing:6px;color:#1d4ed8;font-weight:700" : "font-size:17px;color:#0f172a;font-weight:700"}">${esc(f.value)}</div>
+${f.sub ? `<div style="margin-top:4px;font-size:13px;line-height:1.5;color:#475569">${esc(f.sub)}</div>` : ""}
+<div style="height:${i < facts.length - 1 ? "14px" : "0"};line-height:0;font-size:0">&nbsp;</div></td></tr>`,
+    )
+    .join("");
+  const note = input.note
+    ? `<tr><td style="padding:16px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr><td style="background:${input.note.urgent ? "#fef2f2" : "#eff6ff"};border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.55;color:${input.note.urgent ? "#991b1b" : "#1e3a8a"}">${esc(input.note.text)}</td></tr></table></td></tr>`
+    : "";
+  return `<!DOCTYPE html><html lang="${langOf(input.lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(input.heading)}</title></head>
+<body style="margin:0;padding:0;background:#eef2f7;-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(input.heading)} · ${esc(input.schoolName)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f7;font-family:${font}"><tr><td align="center" style="padding:32px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:24px;border-collapse:separate">
+<tr><td style="padding:28px 32px 0">${logo}</td></tr>
+<tr><td style="padding:22px 32px 0"><span style="display:inline-block;background:#eff6ff;color:#1d4ed8;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600">${esc(t.desk)}</span></td></tr>
+<tr><td style="padding:12px 32px 0;font-size:24px;line-height:1.25;font-weight:700;color:#0f172a;letter-spacing:-0.02em">${esc(input.heading)}</td></tr>
+<tr><td style="padding:12px 32px 0;font-size:15px;line-height:1.6;color:#334155;white-space:pre-line">${esc(input.text)}</td></tr>
+${facts.length ? `<tr><td style="padding:20px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;border-collapse:separate"><tr><td style="padding:18px 20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${factRows}</table></td></tr></table></td></tr>` : ""}
+${note}
+<tr><td style="padding:24px 32px 0"><a href="${esc(href)}" style="display:inline-block;background:#2563eb;color:#ffffff;border-radius:999px;padding:14px 28px;font-size:15px;font-weight:600;text-decoration:none">${esc(input.button ?? t.track)} &rarr;</a></td></tr>
+<tr><td style="padding:14px 32px 28px;font-size:12px;line-height:1.5;color:#64748b">${esc(t.orOpen)}<br><a href="${esc(href)}" style="color:#2563eb;word-break:break-all">${esc(href)}</a></td></tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td style="padding:18px 24px 0;font-size:12px;line-height:1.6;color:#64748b;text-align:center">${esc(input.footer ?? t.footer)}<br>${esc(input.schoolName)} · ${esc(t.sentBy)}</td></tr></table>
+</td></tr></table></body></html>`;
 }
 
 export async function sendParentEmail(to: string, subject: string, html: string): Promise<{ ok: boolean; error?: string }> {

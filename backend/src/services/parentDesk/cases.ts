@@ -18,7 +18,7 @@ import { deliveriesOf, deliverToParent, parentEmailHtml } from "./channels";
 import { notifyCentral, notifySchool } from "./notify";
 import { parentText } from "./parentText";
 import { isActiveStaff, isActiveStudent, staffByIds, suggestStudents } from "./schoolSide";
-import { schoolName } from "./directory";
+import { emailBrand, schoolName } from "./directory";
 import { tokenOf } from "./intake";
 
 // ---------------------------------------------------------------------------
@@ -142,9 +142,10 @@ export async function messageParent(
   const t = parentText(c.language);
   const name = await schoolName(c.tenant_id);
   const from = c.route === "AMASHURI" || c.escalated_at ? `${name} · Amashuri` : name;
+  const brand = await emailBrand(c.tenant_id);
   heading = typeof heading === "function" ? heading(t, name) : heading;
   body = typeof body === "function" ? body(t, name) : body;
-  const html = parentEmailHtml({ schoolName: from, heading, text: body, reference: c.reference, button: t.open, lang: c.language, openKey: await mintOpenKey(c.submission_id, c.case_id) });
+  const html = parentEmailHtml({ schoolName: from, logoUrl: brand.logoUrl, heading, text: body, reference: c.reference, button: t.open, lang: c.language, openKey: await mintOpenKey(c.submission_id, c.case_id) });
   return deliverToParent(c, { kind, subject: `${heading} · ${c.reference}`, html, schoolName: name, linkToken: await tokenOf(c.case_id) }, eventId);
 }
 

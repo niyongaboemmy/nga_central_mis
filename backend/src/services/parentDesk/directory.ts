@@ -130,6 +130,25 @@ export async function gradesOf(t: TenantCtx): Promise<PublicGrade[]> {
   return list;
 }
 
+const brandCache = new Map<number, { at: number; v: { name: string; logoUrl: string | null } }>();
+/** Name + DOCUMENTS logo (else the main logo) of a school, for e-mails. Cached 5 minutes. */
+export async function emailBrand(tid: number | null): Promise<{ name: string; logoUrl: string | null }> {
+  if (!tid) return { name: "Amashuri", logoUrl: null };
+  const hit = brandCache.get(tid);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.v;
+  const t = (await listTenants()).find((x) => x.tid === tid);
+  if (!t) return { name: "Amashuri", logoUrl: null };
+  let v = { name: t.name, logoUrl: null as string | null };
+  try {
+    const b: any = await brandingFor(t);
+    v = { name: b.school_name || t.name, logoUrl: b.logos?.documents ?? b.logos?.primary ?? null };
+  } catch (err) {
+    logger.warn("[parentDesk] e-mail branding unavailable", { tid, err });
+  }
+  brandCache.set(tid, { at: Date.now(), v });
+  return v;
+}
+
 export async function schoolName(tid: number | null): Promise<string> {
   if (!tid) return "Amashuri";
   const list = cache?.list;
