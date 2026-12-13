@@ -30,6 +30,7 @@ const base: CaseDetailView = {
   escalated: false,
   schoolName: "Green Hills School",
   description: "The report card shows no maths mark.",
+  proposedSolution: "Please add the mark and send the new report.",
   relationship: "MOTHER",
   phone: "+250788123456",
   phoneCountry: "RW",
@@ -60,6 +61,8 @@ describe("CaseDetail", () => {
     const desk = deskWith(base);
     render(<CaseDetail desk={desk} scope="SCHOOL" id={7} onChanged={vi.fn()} />);
     expect(await screen.findByText("Missing maths mark")).toBeInTheDocument();
+    // The parent's suggested solution sits under their message.
+    expect(screen.getByRole("region", { name: "Parent's suggested solution" })).toHaveTextContent("Please add the mark and send the new report.");
     for (const l of screen.getAllByRole("link", { name: /WhatsApp/ })) expect(l).toHaveAttribute("href", "https://wa.me/250788123456");
     expect(screen.queryByRole("button", { name: /Assign/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Reject/ })).toBeNull();

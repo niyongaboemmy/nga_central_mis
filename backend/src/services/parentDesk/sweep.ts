@@ -69,7 +69,7 @@ export async function parentDeskSweep(): Promise<Record<string, number>> {
 /** Keep the facts for statistics, drop who and what. Also used when a school is archived. */
 export async function anonymiseCase(caseId: number): Promise<void> {
   await exec(
-    `UPDATE ParentCase SET parent_name = '—', phone_e164 = '—', email_norm = '—', description = '—', subject = 'Anonymised case',
+    `UPDATE ParentCase SET parent_name = '—', phone_e164 = '—', email_norm = '—', description = '—', proposed_solution = NULL, subject = 'Anonymised case',
        resolution = NULL, anonymised_at = ?, updated_at = ? WHERE case_id = ?`,
     [utc(), utc(), caseId],
   );

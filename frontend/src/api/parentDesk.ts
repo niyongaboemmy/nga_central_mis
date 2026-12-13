@@ -36,6 +36,8 @@ export interface DeskLimits {
   subjectMax: number;
   descriptionMin: number;
   descriptionMax: number;
+  solutionMin?: number;
+  solutionMax?: number;
   studentNameMin: number;
   studentNameMax: number;
   maxStudents: number;
@@ -68,6 +70,8 @@ export interface SubmissionBody {
   category: string;
   subject: string;
   description: string;
+  /** Optional: what the parent thinks would solve it. */
+  proposedSolution?: string;
   consent: boolean;
   captchaToken?: string;
   website?: string;
@@ -98,6 +102,7 @@ export interface ParentCaseView {
   subject: string;
   /** What the parent wrote, and the children named on this case. */
   description?: string;
+  proposedSolution?: string | null;
   students?: string[];
   urgent?: boolean;
   status: CaseStatus;
@@ -203,6 +208,7 @@ export interface CaseEventView {
 export interface CaseDetailView extends Omit<CaseRowView, "students"> {
   schoolName: string;
   description: string;
+  proposedSolution: string | null;
   relationship: Relationship;
   phone: string | null;
   phoneCountry: string | null;

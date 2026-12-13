@@ -89,11 +89,11 @@ export async function submit(body: any, meta: { ip?: string | null } = {}): Prom
     for (const t of tenants) {
       const hours = urgent ? URGENT_RESPONSE_HOURS : (settings.get(t.tid)?.firstResponseHours ?? DEFAULT_RESPONSE_HOURS);
       const r = await exec(
-        `INSERT INTO ParentCase (submission_id, reference, tenant_id, route, status, priority, category, subject, description, parent_name, relationship,
+        `INSERT INTO ParentCase (submission_id, reference, tenant_id, route, status, priority, category, subject, description, proposed_solution, parent_name, relationship,
            phone_e164, phone_country, email_norm, contact_pref, language, first_response_due_at, consent_at, created_at, updated_at)
-         VALUES (?,?,?,?, 'RECEIVED', ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+         VALUES (?,?,?,?, 'RECEIVED', ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [
-          s.insertId, `TMP-${crypto.randomBytes(6).toString("hex")}`, t.tid, cat.route, cat.priority, cat.key, input.subject, input.description,
+          s.insertId, `TMP-${crypto.randomBytes(6).toString("hex")}`, t.tid, cat.route, cat.priority, cat.key, input.subject, input.description, input.proposedSolution,
           input.parentName, input.relationship, input.phone, input.phoneCountry, input.email, input.contactPref, input.language,
           utc(dueAt(now, hours, urgent)), utc(now), utc(now), utc(now),
         ],

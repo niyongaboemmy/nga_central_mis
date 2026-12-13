@@ -41,7 +41,7 @@ import { useReducedMotionPref } from "../../../design/motion";
 import { useToast } from "../../../contexts/ToastContext";
 import Captcha from "../../tenantMgmt/register/Captcha";
 import { DeskError, publicDesk, type ContactPref, type DeskConfig, type DeskSchool, type Relationship, type Submitted, type SubmissionBody } from "../../../api/parentDesk";
-import { checkDescription, checkEmail, checkName, checkPhone, checkSubject, cleanLine, DEFAULT_LIMITS, e164Of, emailSuggestion, expectedDigits, formatPhone, guessCountry, countryOptions, internationalPhone, nationalDigits, phoneComplete } from "./rules";
+import { checkDescription, checkSolution, checkEmail, checkName, checkPhone, checkSubject, cleanLine, DEFAULT_LIMITS, e164Of, emailSuggestion, expectedDigits, formatPhone, guessCountry, countryOptions, internationalPhone, nationalDigits, phoneComplete } from "./rules";
 import { DeskLangProvider, errorText, useDeskText, type DeskText } from "./i18n";
 import LanguagePrompt from "./LanguagePrompt";
 import PhoneField from "./PhoneField";
@@ -80,6 +80,7 @@ interface Draft {
   category: string;
   subject: string;
   description: string;
+  proposedSolution: string;
 }
 
 const DRAFT_KEY = "amashuri.parentDesk.draft";
@@ -95,6 +96,7 @@ const emptyDraft = (): Draft => ({
   category: "",
   subject: "",
   description: "",
+  proposedSolution: "",
 });
 const loadDraft = (): Draft => {
   try {
@@ -113,7 +115,7 @@ const loadDraft = (): Draft => {
 
 /** Which step owns a field the server rejected. */
 const stepOfField = (f: string): StepKey =>
-  f === "schools" ? "schools" : f.startsWith("students") ? "children" : ["category", "subject", "description"].includes(f) ? "concern" : f === "consent" ? "send" : "you";
+  f === "schools" ? "schools" : f.startsWith("students") ? "children" : ["category", "subject", "description", "proposedSolution"].includes(f) ? "concern" : f === "consent" ? "send" : "you";
 
 function errorsOf(step: StepKey, d: Draft, cfg: DeskConfig | null, t: DeskText, countryName: string): Record<string, string> {
   const l = cfg?.limits ?? DEFAULT_LIMITS;
@@ -156,6 +158,8 @@ function errorsOf(step: StepKey, d: Draft, cfg: DeskConfig | null, t: DeskText, 
     if (s) e.subject = s;
     const ds = checkDescription(d.description, l, m);
     if (ds) e.description = ds;
+    const ps = checkSolution(d.proposedSolution ?? "", l, m);
+    if (ps) e.proposedSolution = ps;
   }
   return e;
 }
@@ -1035,7 +1039,31 @@ const StepConcern: React.FC<StepProps & { cfg: DeskConfig }> = ({ draft, set, to
               rows={7}
               maxLength={l.descriptionMax + 50}
               placeholder={t.whatPh}
-              className={cx(input(errorFor("description"), !!draft.description && okFor("description")), "min-h-[180px] resize-y lg:min-h-[340px]")}
+              className={cx(input(errorFor("description"), !!draft.description && okFor("description")), "min-h-[120px] resize-y lg:min-h-[220px]")}
+            />
+          )}
+        </Field>
+        <Field
+          label={t.solution}
+          optional
+          error={errorFor("proposedSolution")}
+          ok={!!draft.proposedSolution?.trim() && okFor("proposedSolution")}
+          counter={draft.proposedSolution ? <Counter value={draft.proposedSolution} min={0} max={l.solutionMax ?? 5_000} /> : undefined}
+          hint={t.solutionHint}
+          className="lg:col-span-2"
+        >
+          {(id, d) => (
+            <textarea
+              id={id}
+              aria-describedby={d}
+              aria-invalid={!!errorFor("proposedSolution")}
+              value={draft.proposedSolution ?? ""}
+              onChange={(e) => set("proposedSolution", e.target.value)}
+              onBlur={() => touch("proposedSolution")}
+              rows={3}
+              maxLength={(l.solutionMax ?? 5_000) + 50}
+              placeholder={t.solutionPh}
+              className={cx(input(errorFor("proposedSolution"), !!draft.proposedSolution?.trim() && okFor("proposedSolution")), "min-h-[88px] resize-y")}
             />
           )}
         </Field>
@@ -1073,6 +1101,12 @@ const StepSend: React.FC<{
           </div>
           <p className="mt-1 font-semibold">{cleanLine(draft.subject)}</p>
           <p className="mt-1 line-clamp-3 whitespace-pre-line text-sm text-slate-600 dark:text-gray-300">{draft.description.trim()}</p>
+          {!!draft.proposedSolution?.trim() && (
+            <p className="mt-2 line-clamp-2 whitespace-pre-line text-sm text-slate-600 dark:text-gray-300">
+              <span className="font-semibold text-slate-800 dark:text-gray-100">{t.solutionLabel}: </span>
+              {draft.proposedSolution.trim()}
+            </p>
+          )}
         </div>
         <div className="rounded-2xl border border-slate-200 p-4 dark:border-gray-700">
           <div className="flex items-center justify-between">
