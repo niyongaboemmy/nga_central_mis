@@ -97,6 +97,7 @@ export interface SubmissionInput {
   category: string;
   subject: string;
   description: string;
+  proposedSolution: string | null;
 }
 
 export function validateSubmission(body: any): SubmissionInput {
@@ -156,6 +157,13 @@ export function validateSubmission(body: any): SubmissionInput {
   else if (description.length > LIMITS.descriptionMax) f.description = `At most ${LIMITS.descriptionMax} characters.`;
   else if (looksLikeSpam(description)) f.description = "Please describe the problem in your own words (no links).";
 
+  const proposedSolution = cleanText(b.proposedSolution ?? "");
+  if (proposedSolution) {
+    if (proposedSolution.length < LIMITS.solutionMin) f.proposedSolution = `At least ${LIMITS.solutionMin} characters, or leave it empty.`;
+    else if (proposedSolution.length > LIMITS.solutionMax) f.proposedSolution = `At most ${LIMITS.solutionMax} characters.`;
+    else if (looksLikeSpam(proposedSolution)) f.proposedSolution = "Please write it in your own words (no links).";
+  }
+
   if (b.consent !== true) f.consent = "Please agree so the school may use these details.";
 
   if (Object.keys(f).length) fieldFail(f);
@@ -173,5 +181,6 @@ export function validateSubmission(body: any): SubmissionInput {
     category,
     subject,
     description,
+    proposedSolution: proposedSolution || null,
   };
 }

@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Check, CheckCircle2, ChevronDown, Copy, Info, KeyRound, LogOut, Mail, MessagesSquare, RefreshCw, Send, School, UserRound } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, ChevronDown, Copy, Info, KeyRound, Lightbulb, LogOut, Mail, MessagesSquare, RefreshCw, Send, School, UserRound } from "lucide-react";
 import { useToast } from "../../../contexts/ToastContext";
 import { DeskError, publicDesk, type ParentCaseView } from "../../../api/parentDesk";
 import { checkEmail } from "./rules";
@@ -617,6 +617,14 @@ const CasesView: React.FC<{
               <div className="mt-4 border-t border-slate-100 pt-4 dark:border-gray-800">
                 <p className="mb-1.5 text-xs font-medium text-slate-500 dark:text-gray-400">{t.what}</p>
                 <Description key={c.reference} text={c.description} />
+              </div>
+            )}
+            {!!c.proposedSolution && (
+              <div className="mt-4 rounded-2xl bg-blue-50 p-4 dark:bg-blue-500/10">
+                <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-blue-900 dark:text-blue-100">
+                  <Lightbulb className="h-3.5 w-3.5" aria-hidden /> {t.solutionLabel}
+                </p>
+                <p className="whitespace-pre-line break-words text-sm text-blue-950 dark:text-blue-50">{c.proposedSolution}</p>
               </div>
             )}
           </div>

@@ -17,6 +17,8 @@ export const DEFAULT_LIMITS: DeskLimits = {
   subjectMax: 120,
   descriptionMin: 20,
   descriptionMax: 100_000,
+  solutionMin: 5,
+  solutionMax: 5_000,
   studentNameMin: 3,
   studentNameMax: 80,
   maxStudents: 8,
@@ -275,6 +277,18 @@ export function checkSubject(v: string, l: DeskLimits, m: RuleText = RULES_EN): 
   if (!s) return m.titleNeeded;
   if (s.length < l.subjectMin) return m.atLeast(l.subjectMin);
   if (s.length > l.subjectMax) return m.atMost(l.subjectMax);
+  return null;
+}
+
+/** "What would help?" is optional: only checked when the parent wrote something. */
+export function checkSolution(v: string, l: DeskLimits, m: RuleText = RULES_EN): string | null {
+  const s = v.trim();
+  if (!s) return null;
+  const min = l.solutionMin ?? 5;
+  const max = l.solutionMax ?? 5_000;
+  if (s.length < min) return m.atLeast(min);
+  if (s.length > max) return m.atMost(max);
+  if (looksLikeSpam(s)) return m.ownWords;
   return null;
 }
 

@@ -34,6 +34,7 @@ import {
   UserPlus,
   X,
   XCircle,
+  Lightbulb,
 } from "lucide-react";
 import { parsePhoneNumberFromString } from "libphonenumber-js/mobile";
 import SelectField from "../../ui/SelectField";
@@ -362,6 +363,14 @@ const CaseDetail: React.FC<{
                 <div className="mt-4">
                   <LongText text={c.description} />
                 </div>
+                {!!c.proposedSolution && (
+                  <section className="mt-4 rounded-2xl bg-blue-50 p-3.5 dark:bg-blue-500/10" aria-label="Parent's suggested solution">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-blue-900 dark:text-blue-100">
+                      <Lightbulb className="h-3.5 w-3.5" aria-hidden /> Parent's suggested solution
+                    </p>
+                    <p className="mt-1 whitespace-pre-line break-words text-sm text-blue-950 dark:text-blue-50">{c.proposedSolution}</p>
+                  </section>
+                )}
               </article>
               {c.siblings.length > 0 && (
                 <section className="rounded-2xl bg-blue-50 p-3 text-sm text-blue-950 dark:bg-blue-500/10 dark:text-blue-50">

@@ -211,8 +211,12 @@ const EN = {
   title: "Title",
   titlePh: "e.g. Maths mark missing on the report",
   what: "What happened?",
-  whatHint: "When, who and what you would like the school to do. Facts help most.",
+  whatHint: "When, where and who was involved. Facts help most.",
   whatPh: "Describe the problem in a few sentences.",
+  solution: "What would solve it?",
+  solutionHint: "Your idea helps the school act faster.",
+  solutionPh: "e.g. Correct the mark and send me the new report.",
+  solutionLabel: "Your suggested solution",
 
   // Send
   concern: "Concern",
@@ -482,8 +486,12 @@ const RW: DeskText = {
   title: "Umutwe",
   titlePh: "urugero: Amanota y'imibare ntari kuri raporo",
   what: "Byagenze bite?",
-  whatHint: "Ryari, nde, n'icyo wifuza ko ishuri rikora. Ukuri ni ko gufasha cyane.",
+  whatHint: "Ryari, he, n'abo bireba. Ukuri ni ko gufasha cyane.",
   whatPh: "Sobanura ikibazo mu nteruro nke.",
+  solution: "Wifuza ko gikemurwa gute?",
+  solutionHint: "Igitekerezo cyawe gifasha ishuri kugikemura vuba.",
+  solutionPh: "Urugero: Gukosora amanota no kunyoherereza raporo nshya.",
+  solutionLabel: "Igisubizo wasabye",
 
   concern: "Ikibazo",
   edit: "Hindura",

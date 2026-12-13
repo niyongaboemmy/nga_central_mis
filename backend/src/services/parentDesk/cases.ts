@@ -467,6 +467,7 @@ export async function detail(a: DeskAccess, id: number) {
     ...view,
     schoolName: school,
     description: c.description,
+    proposedSolution: anon ? null : c.proposed_solution,
     relationship: c.relationship,
     phone: anon ? null : c.phone_e164,
     phoneCountry: c.phone_country,

@@ -66,6 +66,9 @@ export const LIMITS = {
   subjectMax: 120,
   descriptionMin: 20,
   descriptionMax: 100_000,
+  /** "What would help?" is optional; when given, at least this long. */
+  solutionMin: 5,
+  solutionMax: 5_000,
   studentNameMin: 3,
   studentNameMax: 80,
   maxStudents: 8,

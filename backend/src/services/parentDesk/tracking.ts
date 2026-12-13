@@ -65,6 +65,7 @@ export async function parentView(submissionId: number) {
           subject: c.subject,
           // The parent's own words and children, so the tracking page can show what was sent.
           description: c.anonymised_at ? "" : c.description,
+          proposedSolution: c.anonymised_at ? null : c.proposed_solution,
           students: c.anonymised_at ? [] : (kids.get(c.case_id) ?? []).map((k) => k.student_name),
           urgent: c.priority === "URGENT",
           status: c.status,

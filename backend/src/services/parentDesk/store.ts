@@ -56,6 +56,7 @@ export interface CaseRow {
   category: string;
   subject: string;
   description: string;
+  proposed_solution: string | null;
   parent_name: string;
   relationship: string;
   phone_e164: string;
@@ -76,7 +77,7 @@ export interface CaseRow {
 }
 
 export const CASE_COLS = `c.case_id, c.submission_id, c.reference, c.tenant_id, c.route, c.status, c.priority, c.category,
-  c.subject, c.description, c.parent_name, c.relationship, c.phone_e164, c.phone_country, c.email_norm, c.contact_pref,
+  c.subject, c.description, c.proposed_solution, c.parent_name, c.relationship, c.phone_e164, c.phone_country, c.email_norm, c.contact_pref,
   c.language, c.assignee_user_id, ${ISO("c.escalated_at")} AS escalated_at, ${ISO("c.first_response_due_at")} AS first_response_due_at,
   ${ISO("c.first_response_at")} AS first_response_at, ${ISO("c.resolved_at")} AS resolved_at, ${ISO("c.closed_at")} AS closed_at,
   c.resolution, ${ISO("c.anonymised_at")} AS anonymised_at, ${ISO("c.created_at")} AS created_at, ${ISO("c.updated_at")} AS updated_at`;

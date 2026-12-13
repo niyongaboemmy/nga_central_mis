@@ -247,6 +247,23 @@ describe("one concern, two schools (D3)", () => {
     expect(tooLong.body.fields.description).toMatch(/At most 100000/);
   });
 
+  it("keeps the parent's suggested solution when given, and checks it", async () => {
+    const r = await request(app).post("/parent-desk/cases").send(form({ proposedSolution: "  Please correct the mark and send the new report.  " }));
+    expect(r.status).toBe(201);
+    const ref = r.body.data.cases[0].reference;
+    const [[row]] = await controlPool().query<any[]>("SELECT proposed_solution FROM ParentCase WHERE reference = ?", [ref]);
+    expect(row.proposed_solution).toBe("Please correct the mark and send the new report.");
+    const t = await request(app).post("/parent-desk/track").send({ reference: ref, accessCode: r.body.data.accessCode });
+    expect(t.body.data.cases[0].proposedSolution).toBe("Please correct the mark and send the new report.");
+    const none = await request(app).post("/parent-desk/cases").send(form({ proposedSolution: "   " }));
+    expect(none.status).toBe(201);
+    const [[empty]] = await controlPool().query<any[]>("SELECT proposed_solution FROM ParentCase WHERE reference = ?", [none.body.data.cases[0].reference]);
+    expect(empty.proposed_solution).toBeNull();
+    const bad = await request(app).post("/parent-desk/cases").send(form({ proposedSolution: "ok" }));
+    expect(bad.status).toBe(400);
+    expect(bad.body.fields.proposedSolution).toMatch(/At least 5/);
+  });
+
   it("tells the parent when the confirmation e-mail could not be sent", async () => {
     const spy = vi.spyOn(emailService, "sendEmail").mockResolvedValueOnce(false);
     const r = await request(app).post("/parent-desk/cases").send(form());
