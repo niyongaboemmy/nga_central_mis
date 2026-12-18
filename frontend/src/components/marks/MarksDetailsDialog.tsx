@@ -327,23 +327,38 @@ const MarksDetailsDialog: React.FC<{ open: boolean; onClose: () => void; subject
               </div>
             ) : (
               <div className={`m-3 mt-2 min-h-0 flex-1 overflow-auto rounded-2xl border sm:mx-5 sm:mb-4 ${surface.rail}`}>
-                <table className="w-max min-w-full border-separate border-spacing-0 text-xs sm:text-sm">
+                {/* Fixed layout: the student and Missing columns keep their width, the assessments share the rest
+                    equally (never narrower than --cw, never wider than 11rem each). */}
+                <table
+                  className="w-full table-fixed border-separate border-spacing-0 text-xs [--cw:4.75rem] [--mw:3.5rem] [--sw:8rem] sm:text-sm sm:[--cw:6.5rem] sm:[--mw:4.5rem] sm:[--sw:14rem]"
+                  style={{
+                    minWidth: `calc(var(--sw) + ${data.assessments.length} * var(--cw) + var(--mw))`,
+                    maxWidth: `calc(var(--sw) + ${data.assessments.length} * 11rem + var(--mw))`,
+                  }}
+                >
+                  <colgroup>
+                    <col style={{ width: "var(--sw)" }} />
+                    {data.assessments.map((a) => (
+                      <col key={a.key} />
+                    ))}
+                    <col style={{ width: "var(--mw)" }} />
+                  </colgroup>
                   <thead className="sticky top-0 z-20">
                     <tr>
-                      <th rowSpan={2} scope="col" className={`sticky left-0 z-30 w-32 min-w-[8rem] border-b px-2 py-1.5 text-left align-bottom text-[11px] font-medium text-gray-600 dark:text-gray-300 sm:w-56 sm:min-w-[13rem] sm:px-3 sm:text-xs ${stickyHead}`} aria-sort={!focusKey && sort.by === "name" ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+                      <th rowSpan={2} scope="col" className={`sticky left-0 z-30 border-b px-2 py-1.5 text-left align-bottom text-[11px] font-medium text-gray-600 dark:text-gray-300 sm:px-3 sm:text-xs ${stickyHead}`} aria-sort={!focusKey && sort.by === "name" ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
                         <button type="button" onClick={() => sortBy("name")} className={`inline-flex items-center gap-1 rounded-full font-medium hover:text-gray-900 dark:hover:text-white ${accent.focus}`}>
                           Student <span className="font-normal text-gray-500 dark:text-gray-400">({rows.length})</span> <ArrowDownUp className="h-3 w-3" aria-hidden />
                         </button>
                       </th>
                       {groups.map((g, i) => (
-                        <th key={i} colSpan={g.span} scope="colgroup" className={`border-b border-l bg-gray-50 px-2 py-1 text-left text-[10px] font-semibold uppercase tracking-wide dark:bg-gray-800 sm:px-3 sm:text-[11px] ${surface.rail} ${g.category == null ? "text-orange-700 dark:text-orange-300" : "text-gray-700 dark:text-gray-200"}`}>
+                        <th key={i} colSpan={g.span} scope="colgroup" className={`border-b border-l bg-gray-50 px-2 py-1.5 text-center text-[10px] font-semibold uppercase tracking-wide dark:bg-gray-800 sm:px-3 sm:text-[11px] ${surface.rail} ${g.category == null ? "text-orange-700 dark:text-orange-300" : "text-gray-700 dark:text-gray-200"}`}>
                           {g.category && g.category !== "IA" ? `${labels.get(g.category)?.short ?? g.category} · ` : ""}
                           {g.label}
                         </th>
                       ))}
-                      <th rowSpan={2} scope="col" className={`border-b border-l px-2 py-1.5 text-center align-bottom text-[11px] font-medium text-gray-600 dark:text-gray-300 sm:text-xs ${stickyHead}`} aria-sort={!focusKey && sort.by === "missing" ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+                      <th rowSpan={2} scope="col" className={`sticky right-0 z-30 border-b border-l px-1 py-1.5 text-center align-bottom text-[11px] font-medium text-gray-600 dark:text-gray-300 sm:text-xs ${stickyHead}`} aria-sort={!focusKey && sort.by === "missing" ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
                         <button type="button" onClick={() => sortBy("missing")} className={`inline-flex items-center gap-1 rounded-full font-medium hover:text-gray-900 dark:hover:text-white ${accent.focus}`}>
-                          Missing <ArrowDownUp className="h-3 w-3" aria-hidden />
+                          Missing <ArrowDownUp className="hidden h-3 w-3 sm:block" aria-hidden />
                         </button>
                       </th>
                     </tr>
@@ -352,15 +367,15 @@ const MarksDetailsDialog: React.FC<{ open: boolean; onClose: () => void; subject
                         const K = KIND[a.kind];
                         const on = focusKey === a.key;
                         return (
-                          <th key={a.key} scope="col" className={`w-20 min-w-[4.75rem] max-w-[7rem] border-b border-l p-0 text-left align-top font-normal sm:w-28 sm:min-w-[7rem] sm:max-w-[9rem] ${surface.rail} ${on ? "bg-blue-50 dark:bg-blue-950" : "bg-white dark:bg-gray-900"}`}>
+                          <th key={a.key} scope="col" className={`border-b border-l p-0 text-center align-top font-normal ${surface.rail} ${on ? "bg-blue-50 dark:bg-blue-950" : "bg-white dark:bg-gray-900"}`}>
                             <button
                               type="button"
                               aria-pressed={on}
                               onClick={() => reorder(() => setFocusKey(on ? null : a.key))}
                               title={`${K.label}: ${a.title}. Click to bring this column's gaps to the top.`}
-                              className={`block h-full w-full rounded-2xl px-1.5 py-1.5 text-left transition-colors hover:bg-blue-50 dark:hover:bg-blue-500/10 sm:px-2 ${accent.focus}`}
+                              className={`block h-full w-full rounded-2xl px-1.5 py-1.5 text-center transition-colors hover:bg-blue-50 dark:hover:bg-blue-500/10 sm:px-2 ${accent.focus}`}
                             >
-                              <span className="flex items-center gap-1 text-[9px] uppercase tracking-wide text-gray-500 dark:text-gray-400 sm:text-[10px]">
+                              <span className="flex items-center justify-center gap-1 text-[9px] uppercase tracking-wide text-gray-500 dark:text-gray-400 sm:text-[10px]">
                                 <K.Icon className="h-3 w-3 flex-shrink-0" aria-hidden /> <span className="truncate">{K.label}</span>
                               </span>
                               <span className="mt-0.5 line-clamp-2 text-[11px] font-semibold leading-tight text-gray-900 dark:text-white sm:text-xs">{a.title}</span>
@@ -413,15 +428,15 @@ const MarksDetailsDialog: React.FC<{ open: boolean; onClose: () => void; subject
                               />
                             </td>
                           ))}
-                          <td className={`border-b border-l px-1.5 py-1 text-center text-xs font-semibold tabular-nums group-hover:bg-gray-50 dark:group-hover:bg-gray-800/60 ${surface.divider} ${s.missing ? "text-orange-700 dark:text-orange-300" : accent.text}`}>
+                          <td className={`sticky right-0 z-10 border-b border-l bg-white px-1 py-1 text-center text-xs font-semibold tabular-nums group-hover:bg-gray-50 dark:bg-gray-900 dark:group-hover:bg-gray-800 ${surface.divider}`}>
                             {!s.missing ? (
-                              <CheckCircle2 className="mx-auto h-4 w-4" aria-label="Nothing missing" />
+                              <CheckCircle2 className={`mx-auto h-4 w-4 ${accent.text}`} aria-label="Nothing missing" />
                             ) : gap ? (
-                              <button type="button" onClick={() => openCell(gap)} title={`Go to ${s.name}'s first missing mark`} aria-label={`${s.missing} missing for ${s.name}: go to the first one`} className={`inline-flex h-7 min-w-[2rem] items-center justify-center rounded-full bg-orange-100 px-2 hover:bg-orange-200 dark:bg-orange-500/20 dark:hover:bg-orange-500/30 ${accent.focus}`}>
+                              <button type="button" onClick={() => openCell(gap)} title={`Go to ${s.name}'s first missing mark`} aria-label={`${s.missing} missing for ${s.name}: go to the first one`} className={`${count} hover:bg-orange-200 dark:hover:bg-orange-500/30 ${accent.focus}`}>
                                 {s.missing}
                               </button>
                             ) : (
-                              s.missing
+                              <span className={count}>{s.missing}</span>
                             )}
                           </td>
                         </tr>
@@ -452,7 +467,7 @@ const MarksDetailsDialog: React.FC<{ open: boolean; onClose: () => void; subject
                           </td>
                         );
                       })}
-                      <td className={`border-l border-t bg-gray-50 px-2 py-1.5 text-center text-xs font-bold tabular-nums dark:bg-gray-800 ${surface.rail} ${t.missing ? "text-orange-700 dark:text-orange-300" : accent.text}`}>{t.missing}</td>
+                      <td className={`sticky right-0 z-30 border-l border-t bg-gray-50 px-1 py-1.5 text-center text-xs font-bold tabular-nums dark:bg-gray-800 ${surface.rail} ${t.missing ? "text-orange-700 dark:text-orange-300" : accent.text}`}>{t.missing}</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -465,7 +480,8 @@ const MarksDetailsDialog: React.FC<{ open: boolean; onClose: () => void; subject
   );
 };
 
-const pill = "inline-flex h-7 w-full min-w-[3.25rem] items-center justify-center gap-1 rounded-full px-1.5 text-[11px] font-semibold tabular-nums sm:h-8 sm:min-w-[4.5rem] sm:px-2 sm:text-xs";
+const pill = "mx-auto flex h-7 w-full max-w-[6.5rem] items-center justify-center gap-1 rounded-full px-1.5 text-[11px] font-semibold tabular-nums sm:h-8 sm:px-2 sm:text-xs";
+const count = "mx-auto flex h-6 w-8 items-center justify-center rounded-full bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-200 sm:h-7 sm:w-9";
 
 const Cell: React.FC<{
   student: MatrixStudent;
@@ -509,7 +525,7 @@ const Cell: React.FC<{
         }}
         // Leaving the cell saves what was typed (Enter and Escape have already closed it by then).
         onBlur={() => onCommit("none")}
-        className="h-7 w-full min-w-[3.25rem] rounded-full border border-blue-500 bg-white px-1.5 text-center text-xs font-semibold sm:h-8 sm:min-w-[4.5rem] sm:px-2 sm:text-sm tabular-nums text-gray-900 outline-none ring-2 ring-blue-500/30 dark:bg-gray-900 dark:text-white"
+        className="mx-auto block h-7 w-full max-w-[6.5rem] rounded-full border border-blue-500 bg-white px-1.5 text-center text-xs font-semibold sm:h-8 sm:px-2 sm:text-sm tabular-nums text-gray-900 outline-none ring-2 ring-blue-500/30 dark:bg-gray-900 dark:text-white"
       />
     );
   }
