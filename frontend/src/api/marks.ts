@@ -180,6 +180,56 @@ export interface MarksCompletion {
   };
 }
 
+// ─── Marks details (students x every assessment) ─────────────────────────────
+
+export type MatrixKind = "manual" | "quiz" | "assignment";
+export type CellState = "scored" | "absent" | "exempt" | "to_grade" | "missing" | "upcoming";
+
+export interface MatrixCell {
+  state: CellState;
+  score: number | null;
+}
+
+export interface MatrixAssessment {
+  key: string;
+  kind: MatrixKind;
+  id: number;
+  title: string;
+  category: string | null;
+  max_score: number;
+  at: string | null;
+  closed: boolean;
+  /** Integrated assessment: shown, never counted as a gap. */
+  optional: boolean;
+  /** A mark can be typed here (the subject's teacher; never a quiz). */
+  editable: boolean;
+  recorded: number;
+  missing: number;
+  to_grade: number;
+}
+
+export interface MatrixStudent {
+  student_id: number;
+  name: string;
+  reg_number: string | null;
+  cells: Record<string, MatrixCell>;
+  missing: number;
+  to_grade: number;
+}
+
+export interface MarksMatrix {
+  subject_id: number;
+  term: string;
+  academic_year: string;
+  builder: "normal" | "tvet";
+  categories: CardCategory[];
+  can_edit: boolean;
+  generated_at: string;
+  assessments: MatrixAssessment[];
+  students: MatrixStudent[];
+  totals: { students: number; assessments: number; recorded: number; expected: number; missing: number; to_grade: number; students_with_gaps: number };
+}
+
 type Data<T> = { success: boolean; data: T };
 const B = "/marks-entry";
 
@@ -198,6 +248,9 @@ export const marksApi = {
     api.post<Data<{ id: number; title: string; max_score: number; report_card_category: string | null }>>(`${B}/assessments`, body).then((r) => r.data.data),
   saveScores: (assessmentId: number, scores: Array<{ student_id: number; score: number; status: MarkStatus }>) =>
     api.post<Data<{ saved: number }>>(`${B}/assessments/${assessmentId}/scores`, { scores }).then((r) => r.data.data),
+  matrix: (subjectId: number) => api.get<Data<MarksMatrix>>(`${B}/subjects/${subjectId}/matrix`).then((r) => r.data.data),
+  /** One missing assignment mark (Task Mentor refuses a mark that is already given). */
+  gradeAssignment: (assignmentId: number, student_id: number, score: number) => api.post(`${B}/assignments/${assignmentId}/grade`, { student_id, score }).then(() => undefined),
   /** The completion report as a file (letterhead PDF or Excel), with the server's file name. */
   exportCompletion: async (filters: Record<string, string>, format: "pdf" | "xlsx") => {
     const clean = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));

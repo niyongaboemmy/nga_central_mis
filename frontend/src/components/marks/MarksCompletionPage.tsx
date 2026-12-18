@@ -19,11 +19,13 @@ import {
   Search,
   Users,
   X,
+  Table2,
 } from "lucide-react";
 import { useToast } from "../../contexts/ToastContext";
 import { accent, surface } from "../../design/surfaces";
 import { marksApi, marksError, type AssessmentType, type CompletionStatus, type MarksCompletion, type SubjectCompletion } from "../../api/marks";
 import RecordMarksDialog from "./RecordMarksDialog";
+import MarksDetailsDialog from "./MarksDetailsDialog";
 import {
   NO_FILTERS,
   STATUS_LABEL,
@@ -142,6 +144,7 @@ const MarksCompletionPage: React.FC = () => {
   const prev = useRef<Map<number, number | null>>(new Map());
   const busy = useRef(false);
 
+  const [details, setDetails] = useState<SubjectCompletion | null>(null);
   const load = useCallback(async (fresh = false) => {
     if (busy.current) return;
     busy.current = true;
@@ -465,6 +468,7 @@ const MarksCompletionPage: React.FC = () => {
                         flash={changed.has(s.subject_id)}
                         onToggle={() => setOpen((o) => (o === s.subject_id ? null : s.subject_id))}
                         onRecord={data.scope === "assigned" ? (type) => setRecord({ subjectId: s.subject_id, type }) : undefined}
+                        onDetails={() => setDetails(s)}
                       />
                     ))}
                   </tbody>
@@ -517,6 +521,7 @@ const MarksCompletionPage: React.FC = () => {
         </>
       )}
 
+      <MarksDetailsDialog open={!!details} onClose={() => setDetails(null)} subject={details} onChanged={() => void load(true)} />
       <RecordMarksDialog
         open={record !== null}
         onClose={closeRecord}
@@ -537,7 +542,8 @@ const SubjectRow: React.FC<{
   flash: boolean;
   onToggle: () => void;
   onRecord?: (type?: AssessmentType) => void;
-}> = ({ s, data, open, flash, onToggle, onRecord }) => {
+  onDetails: () => void;
+}> = ({ s, data, open, flash, onToggle, onRecord, onDetails }) => {
   const started = s.status !== "not_started";
   const examCategory = data.builder === "tvet" ? "CA" : "EOT";
   return (
@@ -633,6 +639,9 @@ const SubjectRow: React.FC<{
                   {s.unmapped} assessment{s.unmapped === 1 ? " has" : "s have"} marks but no report card category: map {s.unmapped === 1 ? "it" : "them"} in Task Mentor Grades.
                 </span>
               )}
+              <button type="button" onClick={onDetails} data-testid={`details-${s.subject_id}`} className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-semibold ${accent.solid}`}>
+                <Table2 className="h-3.5 w-3.5" aria-hidden /> Marks details: every student
+              </button>
               {onRecord && (
                 <button type="button" onClick={() => onRecord()} className={`inline-flex items-center gap-1 rounded-full border border-blue-200 px-3 py-1 font-semibold ${accent.text} hover:bg-blue-50 dark:border-blue-500/40 dark:hover:bg-blue-500/10`}>
                   <PencilLine className="h-3.5 w-3.5" aria-hidden /> Record marks for this subject
