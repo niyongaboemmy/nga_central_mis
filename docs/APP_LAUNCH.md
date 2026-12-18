@@ -72,11 +72,11 @@ Code: `frontend/src/components/apps/{ngaApps.ts, AppsInstallerPage.tsx, AutoInst
 ## The app switcher card
 
 The button at the left of every top bar (current app, the other apps' logos) and the
-"Your apps" card are one component, `components/appSwitcher/AppSwitcher.tsx` plus
+"Apps" launcher grid are one component, `components/appSwitcher/AppSwitcher.tsx` plus
 `appSwitcher.css`, kept as an **identical copy in all four web apps**. Change them
 together. Each app's `AppsSwitcher.tsx` only supplies the list and the links above.
 
-- New apps appear by adding a `System` row; search shows from 5 other apps.
+- New apps appear by adding a `System` row; search shows from 9 other apps.
 - A logo that fails to load becomes the app's first letter.
-- "N to do" / "N unread" show in Amashuri only: they come from the Home summaries
+- Number badges (to do / unread) show in Amashuri only: they come from the Home summaries
   (`POST /home/apps/:source/summary`), asked when the card opens, kept 2 minutes.

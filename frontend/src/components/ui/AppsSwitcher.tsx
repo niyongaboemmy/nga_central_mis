@@ -102,7 +102,7 @@ const AppsSwitcher: React.FC<{ systems: System[] }> = ({ systems }) => {
         description: s.description,
         iconUrl: s.icon_url,
         clientId: s.client_id,
-        note: s.client_id ? notes[s.client_id] : null,
+        waiting: s.client_id ? notes[s.client_id] : null,
         link: linkProps(s),
       }))}
     />

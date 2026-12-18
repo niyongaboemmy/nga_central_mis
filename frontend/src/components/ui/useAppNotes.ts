@@ -6,15 +6,14 @@ import type { AppSource, AppSummary } from "../home/appContract";
 const SOURCES: Record<string, AppSource> = { taskmentor_app: "taskmentor", discipline_attendance: "attendance", tupo: "tupo" };
 const FRESH_MS = 2 * 60_000;
 
-type Notes = Record<string, string>;
+export type Waiting = { count: number; label: string };
+type Notes = Record<string, Waiting>;
 let cache: { at: number; notes: Notes } | null = null;
 
-export const noteFor = (s: AppSummary): string | null => {
-  if (s.source === "tupo" && s.comms) {
-    const unread = s.comms.chat_unread + s.comms.mail_unread;
-    return unread > 0 ? `${unread > 99 ? "99+" : unread} unread` : null;
-  }
-  return s.items.length ? `${s.items.length} to do` : null;
+const noteFor = (s: AppSummary): Waiting | null => {
+  const unread = s.source === "tupo" && s.comms ? s.comms.chat_unread + s.comms.mail_unread : null;
+  const count = unread ?? s.items.length;
+  return count > 0 ? { count, label: `${count} ${unread === null ? "to do" : "unread"}` } : null;
 };
 
 /**
@@ -35,7 +34,7 @@ export const useAppNotes = (open: boolean, clientIds: string[]): Notes => {
         return [id, note] as const;
       }),
     ).then((all) => {
-      const next = Object.fromEntries(all.filter((x): x is readonly [string, string] => !!x[1]));
+      const next = Object.fromEntries(all.filter((x): x is readonly [string, Waiting] => !!x[1]));
       cache = { at: Date.now(), notes: next };
       if (live) setNotes(next);
     });
