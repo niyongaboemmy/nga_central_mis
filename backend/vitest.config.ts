@@ -17,6 +17,11 @@ export default defineConfig({
     // disabling isolation matches the intended execution model.
     isolate: false,
     testTimeout: 15000,
+    // A sign-in answers with the session JWT as a cookie, and that token lists every
+    // programme, grade and year. The shared test schema collects hundreds of them, which
+    // pushes the response past Node's 16 KB header limit ("Parse Error: Header overflow"
+    // in supertest). Tests only: a real school has a handful of each.
+    execArgv: ["--max-http-header-size=262144"],
     include: ["src/**/*.test.ts"],
   },
 });

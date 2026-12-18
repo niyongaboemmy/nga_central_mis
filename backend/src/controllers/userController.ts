@@ -638,7 +638,10 @@ export const getCurrentUser = asyncHandler(async (req: any, res: any) => {
     permissions,
     assignedPrograms,
     assignedGrades,
-    forcePasswordChange: auth[0]?.force_password_change === 1,
+    // Signed in as this person by an administrator ("Sign in as this user"): a visitor
+    // is never asked to change the password, and the app shows who is really here.
+    forcePasswordChange: !req.user?.impersonator && auth[0]?.force_password_change === 1,
+    ...(req.user?.impersonator ? { impersonation: { by: req.user.impersonator.userId, sessionId: req.user.impersonator.sessionId } } : {}),
     academicYears,
     currentAcademicYear: currentAcademicYear[0] || null,
     currentAcademicTerms,

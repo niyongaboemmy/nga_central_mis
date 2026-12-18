@@ -46,7 +46,9 @@ export const readTokenClaims = (): Record<string, any> | null => {
   }
 };
 
-export const isSupportToken = (claims: Record<string, any> | null) => !!claims && (claims.support === true || !!claims.act);
+// `act` alone is not enough: "Sign in as this user" (lib/loginAs.ts) carries it too, with `imp`.
+export const isSupportToken = (claims: Record<string, any> | null) =>
+  !!claims && (claims.imp === undefined || claims.imp === null) && (claims.support === true || !!claims.support || !!claims.act);
 
 // Package F's chip, picked up when that file exists (import.meta.glob resolves to {} otherwise).
 const chipModules = import.meta.glob<{ default: React.ComponentType<any> }>("../platform/SupportSessionChip.tsx");

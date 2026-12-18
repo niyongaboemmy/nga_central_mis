@@ -58,6 +58,11 @@ import ActivityTab from "./UserProfileTabs/ActivityTab";
 import FamilyTab from "./UserProfileTabs/FamilyTab";
 import StudentEnrollmentTab from "./UserProfileTabs/StudentEnrollmentTab";
 import SelectField from "./ui/SelectField";
+import { UserCheck } from "lucide-react";
+import LoginAsDialog, { LoginAsTarget } from "./users/LoginAsDialog";
+import { useAccess } from "../hooks/useAccess";
+import { useUser } from "../contexts/UserContext";
+import { actingClaims } from "../lib/loginAs";
 
 // Main User Profile Modal Component
 interface UserProfileModalProps {
@@ -78,6 +83,18 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const { showToast } = useToast();
   const confirm = useConfirm();
   const { hasPermission } = usePermissions();
+  // "Sign in as this user": super administrators only (v2 capability), never yourself,
+  // never from inside another visit. The server decides again; this only hides the button.
+  const { can } = useAccess();
+  const { user: me } = useUser();
+  const [loginAsTarget, setLoginAsTarget] = React.useState<LoginAsTarget | null>(null);
+  const canLoginAs =
+    !!user &&
+    can("LOGIN_AS_USER") &&
+    !actingClaims() &&
+    user.user.status === "ACTIVE" &&
+    !!user.user.email &&
+    user.user.user_id !== me?.user?.user_id;
   // Local copy so a picture changed here shows at once; the list refreshes on its own.
   const [avatar, setAvatar] = React.useState<Avatar | null>(user?.avatar ?? null);
   React.useEffect(() => setAvatar(user?.avatar ?? null), [user]);
@@ -693,6 +710,24 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({
                           )}
                         </div>
                       )}
+                    {canLoginAs && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLoginAsTarget({
+                            userId: user.user.user_id,
+                            name: displayName,
+                            detail: user.user.email,
+                            avatar,
+                          })
+                        }
+                        title="Open Amashuri as this person, to see and test what they see"
+                        className="px-4 py-2 rounded-full text-sm font-medium transition-colors flex items-center gap-2 border border-blue-600 text-blue-700 hover:bg-blue-50 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-500/10 whitespace-nowrap"
+                      >
+                        <UserCheck className="w-4 h-4" />
+                        Sign in as this user
+                      </button>
+                    )}
                     {hasPermission(Permissions.ENABLE_DISABLE_USERS) && (
                       <button
                         onClick={handleToggleUserStatus}
@@ -827,6 +862,8 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({
           </motion.div>
         </motion.div>
       )}
+
+      <LoginAsDialog target={loginAsTarget} onClose={() => setLoginAsTarget(null)} />
 
       {/* Add Role Modal */}
       <AnimatePresence>

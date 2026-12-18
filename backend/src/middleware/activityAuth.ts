@@ -50,6 +50,9 @@ export const resolveActivityUser = async (req: any): Promise<number | null> => {
   try {
     const decoded: any = jwt.verify(token, process.env.JWT_SECRET!);
     if (decoded?.requiresOTP || decoded?.dbAccess) return null; // half-finished login, step-up token
+    // "Sign in as this user": an administrator looking around is not that person's
+    // usage -- their presence, sessions and reports stay their own.
+    if (decoded?.imp !== undefined && decoded?.imp !== null) return null;
     const userId = Number(decoded?.userId);
     if (!Number.isInteger(userId) || userId <= 0) return null;
     // A token speaks for one school: user ids repeat across schools, so a token of

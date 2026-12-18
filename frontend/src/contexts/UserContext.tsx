@@ -1,4 +1,5 @@
 import { watchSchoolChanges } from "../lib/schoolSwitch";
+import { watchPersonChanges } from "../lib/loginAs";
 import React, {
   createContext,
   useContext,
@@ -123,6 +124,12 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({
   const tidRef = useRef<number | null>(null);
   tidRef.current = (user as any)?.tenant?.tid ?? null;
   useEffect(() => watchSchoolChanges(() => tidRef.current), []);
+
+  // Another tab signed in as someone ("Sign in as this user") or returned from it:
+  // this tab would keep showing the previous person while acting as the new one.
+  const uidRef = useRef<number | null>(null);
+  uidRef.current = user?.user?.user_id ?? null;
+  useEffect(() => watchPersonChanges(() => uidRef.current), []);
 
   const login = async (_tempToken: string) => {
     // The actual login flow stores the token via verifyOTP

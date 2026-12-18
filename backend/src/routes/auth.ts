@@ -18,6 +18,9 @@ import {
 import { authenticate, authenticateFor, authenticateIdentityRead } from "../middleware/auth";
 import { getMySchools, linkSchool, switchSchool } from "../controllers/schoolSwitchController";
 import { databaseToolGuard } from "./databaseRoutes";
+import { impersonationStatus, startImpersonation, stopImpersonation } from "../controllers/impersonationController";
+import { requireCapability } from "../services/access/policy";
+import { LOGIN_AS_CAP } from "../services/impersonation";
 
 const router = express.Router();
 
@@ -32,6 +35,11 @@ router.get("/session", authenticate, getSession);
 router.get("/my-schools", authenticate, getMySchools);
 router.post("/switch-school", authenticate, switchSchool);
 router.post("/link-school", authenticate, linkSchool);
+// "Sign in as this user" (docs/LOGIN_AS_USER.md): super administrators only -- the
+// access engine decides, whatever ACCESS_V2_MIS_MODE says (a v2-only capability).
+router.post("/impersonation/start", authenticate, requireCapability(LOGIN_AS_CAP, () => ({ type: "SCHOOL" }) as any), startImpersonation);
+router.get("/impersonation", authenticate, impersonationStatus);
+router.post("/impersonation/stop", authenticate, stopImpersonation);
 // Cheap "is this token still valid" check -- authenticate() already does
 // the token_version revocation check, this just returns without the
 // heavy profile/roles/systems payload getSession assembles. Meant to be

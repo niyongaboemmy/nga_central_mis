@@ -107,10 +107,14 @@ api.interceptors.response.use(
       const aiRefusal = body?.code === "AI_DISABLED" || body?.code === "TUTOR_OFF";
       // "Open in my AI" refusals (AI_HANDOFF_*) are shown inline by HandoffControl.
       const handoffRefusal = typeof body?.code === "string" && body.code.startsWith("AI_HANDOFF_");
-      if (showToast && !handoffRefusal) {
+      // "Sign in as this user": something a visitor may not do in someone else's name
+      // (the server says what); its own dialog reports a refused start.
+      const actingRefusal = body?.code === "IMPERSONATION_BLOCKED";
+      const loginAsCall = (error.config?.url ?? "").includes("/auth/impersonation");
+      if (showToast && !handoffRefusal && !loginAsCall) {
         showToast(
-          aiRefusal && body?.message ? body.message : "You don't have permission to access this resource",
-          aiRefusal ? "warning" : "error",
+          (aiRefusal || actingRefusal) && body?.message ? body.message : "You don't have permission to access this resource",
+          aiRefusal || actingRefusal ? "warning" : "error",
         );
       }
     }
