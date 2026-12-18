@@ -28,6 +28,7 @@ import notificationRoutes from "./routes/notifications";
 import accessRoutes from "./routes/access";
 import homeRoutes from "./routes/home";
 import codePlaygroundRoutes from "./routes/codePlayground";
+import marksEntryRoutes from "./routes/marksEntry";
 import elearningRoutes from "./routes/elearning";
 import aiPolicyRoutes from "./routes/aiPolicy";
 import myAiRoutes from "./routes/myAi";
@@ -232,6 +233,8 @@ app.use("/access", accessRoutes);
 app.use("/home", homeRoutes);
 // Code Playground -- run lesson code on Task Mentor's code runner (routes/codePlayground.ts).
 app.use("/code-playground", codePlaygroundRoutes);
+// Record marks -- the "Record marks" shortcut and "Marks this term" card, relayed to Task Mentor (routes/marksEntry.ts).
+app.use("/marks-entry", marksEntryRoutes);
 // Reminder Hub -- timetable/deadline reminders by Web Push, in-app and
 // calendar feed (REMINDERS_SOLUTION_PROPOSAL.md).
 app.use("/reminders", reminderRoutes);

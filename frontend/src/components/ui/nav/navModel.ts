@@ -50,6 +50,9 @@ import {
   ShieldCheck,
   SquareTerminal,
   Target,
+  TrendingUp,
+  ListChecks,
+  PencilLine,
   UserCheck,
   UserPlus,
   UserRound,
@@ -165,6 +168,25 @@ export function buildNavAreas(ctx: NavContext): NavArea[] {
             { label: "Class Subjects", path: "/class-subjects", icon: BookCopy, requiredPermission: Permissions.VIEW_SUBJECTS_BY_CLASS_TEACHER_GRADE },
             { label: "Class Calendar", path: "/class-calendar", icon: CalendarCheck, requiredPermission: Permissions.VIEW_CALENDAR_BY_CLASS_TEACHER_GRADE },
           ],
+        },
+      ],
+    },
+    {
+      // Marks live in Task Mentor; the MIS records and follows them (routes/marksEntry.ts).
+      id: "marks",
+      label: "Marks",
+      icon: ClipboardCheck,
+      groups: [
+        {
+          label: "Dashboards",
+          items: [
+            { label: "Recording completion", path: "/marks/completion", icon: ListChecks, userTypes: STAFF },
+            { label: "Performance", path: "/marks/performance", icon: TrendingUp, userTypes: STAFF },
+          ],
+        },
+        {
+          label: "Shortcuts",
+          items: [{ label: "Record marks", path: "/marks/completion?record=1", icon: PencilLine, userTypes: STAFF }],
         },
       ],
     },
