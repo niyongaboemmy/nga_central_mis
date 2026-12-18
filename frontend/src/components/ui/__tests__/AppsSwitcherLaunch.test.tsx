@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import SystemsMenu from "../SystemsMenu";
+import { MemoryRouter } from "react-router-dom";
+import AppsSwitcher from "../AppsSwitcher";
 import { buildLaunchHref, buildLoginHref, resolveRedirectUri, withLaunchMarker } from "../appLaunch";
 import { captureLaunchMarker, markLaunchInstallAsked, routeLaunch, shouldAskInstallFromLaunch } from "../../../reminders/pwa";
 
@@ -17,6 +18,17 @@ const tm = {
   icon_url: null,
 } as any;
 const ganzaa = { system_id: 2, name: "Ganzaa", client_id: null, allowed_redirect_uris: null, home_url: "https://ganzaa.org", icon_url: null } as any;
+
+vi.mock("../../../api/home", () => ({ getHomeAppSummary: vi.fn(async (source: string) => ({ source, status: "unavailable" })) }));
+
+const openWith = (systems: any[]) => {
+  render(
+    <MemoryRouter>
+      <AppsSwitcher systems={systems} />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /switch app/i }));
+};
 
 describe("launch helpers", () => {
   it("prefers a callback on this origin, then the first callback, then the home page", () => {
@@ -45,7 +57,7 @@ describe("Apps menu tiles are real links (so Chrome can open the installed app)"
 
   it("renders a new-tab, noopener link carrying a pre-minted SSO code", async () => {
     auth.authorizeSSO.mockResolvedValue({ code: "abc123", state: "s1" });
-    render(<SystemsMenu isOpen onClose={vi.fn()} systems={[tm, ganzaa]} />);
+    openWith([tm, ganzaa]);
 
     const tile = await screen.findByTitle("Open TaskMentor");
     await waitFor(() => expect(tile).toHaveAttribute("href", "https://taskmentor.amashuri.com/sso/callback?code=abc123&state=s1"));
@@ -62,8 +74,7 @@ describe("Apps menu tiles are real links (so Chrome can open the installed app)"
   it("re-mints after a tile is used (codes are single-use) and closes the menu", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     auth.authorizeSSO.mockResolvedValueOnce({ code: "first" }).mockResolvedValueOnce({ code: "second" });
-    const onClose = vi.fn();
-    render(<SystemsMenu isOpen onClose={onClose} systems={[tm]} />);
+    openWith([tm]);
     const tile = await screen.findByTitle("Open TaskMentor");
     await waitFor(() => expect(tile.getAttribute("href")).toContain("code=first"));
 
@@ -71,14 +82,14 @@ describe("Apps menu tiles are real links (so Chrome can open the installed app)"
     await act(async () => {
       vi.advanceTimersByTime(600);
     });
-    expect(onClose).toHaveBeenCalled();
-    await waitFor(() => expect(tile.getAttribute("href")).toContain("code=second"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(auth.authorizeSSO).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
   });
 
   it("sends a signed-out user to MIS sign-in, continuing to the app", async () => {
     auth.authorizeSSO.mockRejectedValue({ response: { status: 401 } });
-    render(<SystemsMenu isOpen onClose={vi.fn()} systems={[tm]} />);
+    openWith([tm]);
     const tile = await screen.findByTitle("Open TaskMentor");
     await waitFor(() => expect(tile.getAttribute("href")).toMatch(/\/login\?client_id=taskmentor_app/));
     expect(tile).not.toHaveAttribute("target");
@@ -88,7 +99,7 @@ describe("Apps menu tiles are real links (so Chrome can open the installed app)"
     auth.authorizeSSO.mockReturnValue(new Promise(() => undefined));
     const popup = { location: { href: "" }, close: vi.fn() };
     const open = vi.spyOn(window, "open").mockReturnValue(popup as any);
-    render(<SystemsMenu isOpen onClose={vi.fn()} systems={[tm]} />);
+    openWith([tm]);
     const tile = await screen.findByTitle("Open TaskMentor");
     fireEvent.click(tile);
     expect(open).toHaveBeenCalledWith("about:blank", "_blank");
