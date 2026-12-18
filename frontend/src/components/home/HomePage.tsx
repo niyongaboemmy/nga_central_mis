@@ -22,6 +22,7 @@ import {
 import type { HomeLens } from "./contract";
 import { NeedsYouList } from "./NeedsYouList";
 import { NextUpHero, TodayCard } from "./TodaySections";
+import MarksSummaryCard from "../marks/MarksSummaryCard";
 import { CommsCard, GlanceTiles, QuickActions, SourceHealth, type UpdateEntry, UpdatesCard } from "./SideCards";
 import { Skeleton } from "./ui";
 import SetupChecklistCard from "../tenantMgmt/account/SetupChecklistCard";
@@ -356,6 +357,8 @@ const HomePage: React.FC = () => {
         </div>
         <aside className="min-w-0 space-y-5 lg:col-span-4" aria-label="Summary">
           {(!lensIsFocused || lens === "SELF") && <CommsCard comms={apps.comms} now={now} />}
+          {/* Staff with assigned subjects: the term's marks, and Record marks (hides itself otherwise). */}
+          {audience === "staff" && !data.viewer.preview_of && (!lensIsFocused || lens === "TEACHING") && <MarksSummaryCard />}
           <QuickActions actions={actions.slice(0, 6)} />
           <UpdatesCard entries={updates} unreadCount={unreadTotal} onMarkAll={() => void markAllRead()} />
         </aside>

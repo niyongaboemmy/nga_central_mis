@@ -17,6 +17,8 @@ const PlatformConsole = lazy(() => import("./components/tenantMgmt/platform/Plat
 const SwitchSchoolPage = lazy(() => import("./components/school/SwitchSchoolPage"));
 const MyProjects = lazy(() => import("./components/sideProjects/MyProjects"));
 const ProjectsMonitor = lazy(() => import("./components/sideProjects/monitor/ProjectsMonitor"));
+const MarksCompletionPage = lazy(() => import("./components/marks/MarksCompletionPage"));
+const MarksPerformancePage = lazy(() => import("./components/marks/MarksPerformancePage"));
 const AssignedProjects = lazy(() => import("./components/sideProjects/AssignedProjects"));
 const ProjectCustomers = lazy(() => import("./components/sideProjects/customers/CustomersPage"));
 const SubscriptionPage = lazy(() => import("./components/tenantMgmt/account/SubscriptionPage"));
@@ -1222,6 +1224,31 @@ function App() {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="/marks/completion"
+              element={
+                <ProtectedRoute>
+                  <SystemLayoutWrapper>
+                    <Suspense fallback={null}>
+                      <MarksCompletionPage />
+                    </Suspense>
+                  </SystemLayoutWrapper>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/marks/performance"
+              element={
+                <ProtectedRoute>
+                  <SystemLayoutWrapper>
+                    <Suspense fallback={null}>
+                      <MarksPerformancePage />
+                    </Suspense>
+                  </SystemLayoutWrapper>
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/marks" element={<Navigate to="/marks/completion" replace />} />
             <Route
               path="/projects-monitor"
               element={

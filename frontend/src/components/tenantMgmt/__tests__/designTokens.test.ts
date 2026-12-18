@@ -41,6 +41,12 @@ describe("tenant management design tokens", () => {
     expect(scan(files, RULES)).toEqual([]);
   });
 
+  it("the Marks screens (recording completion, Record marks) follow them too", () => {
+    const files = walk(path.join(SRC, "components/marks"));
+    expect(files.length).toBeGreaterThan(4);
+    expect(scan(files, RULES)).toEqual([]);
+  });
+
   it("Create user has no navy (slate) dark surfaces", () => {
     const files = [path.join(SRC, "components/CreateUserModal.tsx")];
     expect(scan(files, [["dark slate surface", /dark:(?:hover:)?(?:bg|border)-slate-\d/]])).toEqual([]);
