@@ -9,6 +9,7 @@ import { PRIMARY_TENANT_ID, parseTid, runWithTenant } from "../vendor/nga-tenanc
 import { responseTenant, tenantBlock, tenantClaims } from "../tenancy/claims";
 import { tenantFromClaims } from "../tenancy/express";
 import { isSessionId } from "../tenancy/schoolCookie";
+import { actingSessionForSid } from "../services/impersonation";
 
 /** The browser session id an SSO code carries ("<tid>.<hex>.s<sid>"), else null. */
 const codeSid = (code: string): string | null => {
@@ -237,6 +238,13 @@ const exchangeCodeInTenant = async (req: any, res: any, code: string, client_id:
     throw new AuthenticationError("User account is not active");
   }
 
+  // "Sign in as this user": a code issued from an acting session yields an acting token
+  // (same claims, no longer life), so ending the visit ends it in the other apps too.
+  const acting = await actingSessionForSid(codeSid(code), userId);
+  if (acting === "ended") {
+    throw new AuthenticationError("Invalid or already used authorization code");
+  }
+
   const permissions = await getEffectivePermissions(userId);
 
   // Get current academic data (copied logic from authController)
@@ -290,12 +298,13 @@ const exchangeCodeInTenant = async (req: any, res: any, code: string, client_id:
       ...tenantClaims(),
       // The MIS browser session this code was issued from (see authorizeSSO).
       ...(codeSid(code) ? { sid: codeSid(code) } : {}),
+      ...(acting ? { act: { sub: String(acting.actorId) }, imp: acting.id } : {}),
     },
     config.jwtSecret,
     // iss/aud identify who minted the token and which client it was minted
     // for. `authenticate` does not pin an audience, because every spoke app
     // calls MIS APIs with this same token.
-    { expiresIn: "24h", issuer: "nga-mis", audience: client_id },
+    { expiresIn: acting ? acting.seconds : "24h", issuer: "nga-mis", audience: client_id },
   );
 
   logger.info(`SSO Token generated for user ${userId} via client ${client_id}`);

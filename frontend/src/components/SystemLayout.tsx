@@ -8,6 +8,7 @@ import { ReminderNudge } from "./reminders/ReminderNudge";
 import ProfilePhotoPrompt from "./profile/ProfilePhotoPrompt";
 import AppsDialog from "./apps/AppsDialog";
 import TenantStatusBanner from "./tenantMgmt/account/TenantStatusBanner";
+import LoginAsBanner from "./users/LoginAsBanner";
 
 interface SystemLayoutProps {
   children: React.ReactNode;
@@ -117,6 +118,8 @@ const SystemLayout: React.FC<SystemLayoutProps> = ({
             : "pt-16"
         }`}
       >
+        {/* Signed in as someone else: who, how long, and the way back -- on every page. */}
+        {user && <LoginAsBanner />}
         <div className={fullWidth ? "w-full px-4 md:px-6" : "max-w-7xl mx-auto"}>
           {title && (
             <h1 className="text-2xl font-bold text-text-primary-light dark:text-text-primary-dark mb-6">

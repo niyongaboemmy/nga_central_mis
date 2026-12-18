@@ -8,6 +8,7 @@ import { shadowCompareLegacy } from "../services/access/policy";
 import { enterTenant, isSuspendedRefusal, sendRefusal, suspendedSessionRefusal, tenantFromClaims } from "../tenancy/express";
 import { TENANT_HEADER, parseTid, tidFromClaims } from "../vendor/nga-tenancy";
 import { legacyDefaultTid } from "../tenancy/context";
+import { claimsImpersonation, impersonationClaimOf, impersonationRefusal, recordActingWrite, retiredSid } from "../services/impersonation";
 
 /** Single indexed lookup backing the logout-revocation check below. Returns
  *  null if the user row is gone (deleted account) so callers can reject.
@@ -153,8 +154,13 @@ const authenticateWith = (accept: (decoded: any) => boolean) => async (req: any,
       // before this check existed carry no tokenVersion claim at all --
       // treated as 0, matching the column's default, so already-issued
       // sessions keep working until their next logout.
+      //
+      // "Sign in as this user" (services/impersonation.ts): an acting session is not
+      // the person's own, so their signing out elsewhere doesn't end it -- its own
+      // server-side record does, checked below.
+      const acting = claimsImpersonation(decoded);
       const state = await getUserSessionState(req.user.userId);
-      if (state === null || (decoded.tokenVersion ?? 0) !== state.token_version) {
+      if (state === null || (!acting && (decoded.tokenVersion ?? 0) !== state.token_version)) {
         return res
           .status(401)
           .json({ message: "Session expired, please log in again." });
@@ -170,6 +176,22 @@ const authenticateWith = (accept: (decoded: any) => boolean) => async (req: any,
       req.user.tid = tenant.tid;
     } catch (error) {
       return res.status(401).json({ message: "Invalid token" });
+    }
+    // "Sign in as this user": the acting session's record decides (ended, expired, the
+    // administrator signed out or lost the right, something a visitor may not do); and
+    // the browser session an acting one replaced is over, also for the other apps.
+    try {
+      if (claimsImpersonation(decoded)) {
+        const r = await impersonationRefusal(decoded, req);
+        if (r) return res.status(r.status).json({ success: false, code: r.code, message: r.message });
+        const claim = impersonationClaimOf(decoded)!;
+        req.user.impersonator = { userId: claim.actorId, sessionId: claim.id };
+        recordActingWrite(req, req.user.userId, claim);
+      } else if (await retiredSid(decoded.sid)) {
+        return res.status(401).json({ success: false, code: "SESSION_REPLACED", message: "Session expired, please log in again." });
+      }
+    } catch {
+      return res.status(503).json({ message: "Access check unavailable, please retry." });
     }
     // Tenant management gates (suspended school; consented support sessions, §6.9).
     try {

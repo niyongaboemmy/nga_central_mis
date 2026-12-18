@@ -53,6 +53,9 @@ export const MIS_MANIFEST = defineManifest({
     ACCESS_GRANTS_MANAGE: W("Assign and end positions (within own scope)", "ACCESS"),
     ACCESS_GRANTS_RESTRICTED: W("Grant restricted (sensitive) access", "ACCESS"),
     ACCESS_PREVIEW_AS: R("Preview another user's access", "ACCESS", ["detail"], SCHOOL_ONLY),
+    // "Sign in as this user" (migration 152, docs/LOGIN_AS_USER.md): super administrators
+    // only, restricted, v2-only. No spoke-app role keyword in the name.
+    LOGIN_AS_USER: W("Sign in as another user to see and test their account", "ACCESS", { ...SCHOOL_ONLY, restricted: true }),
     ACCESS_AUDIT_VIEW: R("View the access audit log", "ACCESS", ["detail"], SCHOOL_ONLY),
     VIEW_LEADERSHIP_STRUCTURE: R("View the leadership structure", "ACCESS", ["summary"]),
 

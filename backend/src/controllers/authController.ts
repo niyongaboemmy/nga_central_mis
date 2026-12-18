@@ -286,13 +286,26 @@ const responseTenantTid = () => responseTenant().tid;
 export const completeLogin = async (
   userId: number,
   res: any,
-  loginMethod: "OTP_EMAIL" | "GOOGLE_OAUTH" | "DESKTOP_BROWSER" | "SCHOOL_SWITCH",
+  loginMethod: "OTP_EMAIL" | "GOOGLE_OAUTH" | "DESKTOP_BROWSER" | "SCHOOL_SWITCH" | "LOGIN_AS" | "LOGIN_AS_RETURN",
   req?: any,
-  opts: { amr?: "google" | "pwd" } = {},
+  opts: {
+    amr?: "google" | "pwd";
+    /**
+     * "Sign in as this user" (services/impersonation.ts): the acting session's id is
+     * chosen by the caller (it is recorded first), its token carries the acting claims
+     * and lives only as long as the record. `actorId` is the administrator.
+     */
+    acting?: { sid: string; sessionId: number; actorId: number; seconds: number };
+    /** LOGIN_AS_RETURN: the person whose account was visited (for the activity record). */
+    returnedFrom?: number;
+  } = {},
 ) => {
   // How this session was proven (MIS-ISO-2): switch-school accepts "same Google
   // account" only from a session that Google sign-in itself opened.
-  const amr = loginMethod === "GOOGLE_OAUTH" ? "google" : loginMethod === "OTP_EMAIL" ? "pwd" : loginMethod === "SCHOOL_SWITCH" ? opts.amr : undefined;
+  const amr = loginMethod === "GOOGLE_OAUTH" ? "google" : loginMethod === "OTP_EMAIL" ? "pwd" : loginMethod === "SCHOOL_SWITCH" || loginMethod === "LOGIN_AS_RETURN" ? opts.amr : undefined;
+  const acting = loginMethod === "LOGIN_AS" ? opts.acting : undefined;
+  if (loginMethod === "LOGIN_AS" && !acting) throw new Error("completeLogin: LOGIN_AS needs its acting session");
+  const lifetimeSeconds = acting ? acting.seconds : 24 * 60 * 60;
   // Get user permissions
   const permissions = await getEffectivePermissions(userId);
 
@@ -426,7 +439,7 @@ export const completeLogin = async (
   // No client_secret -- see utils/publicSystems.ts.
   const systems = await getPublicSystems(undefined, userId);
 
-  const sid = newSessionId();
+  const sid = acting ? acting.sid : newSessionId();
 
   // Generate final JWT token
   const token = jwt.sign(
@@ -451,9 +464,11 @@ export const completeLogin = async (
       // spokes' MIS tokens so a school switch ends only this device's sessions.
       sid,
       ...(amr ? { amr } : {}),
+      // RFC 8693 "act": who is really at the keyboard; `imp` names the server record.
+      ...(acting ? { act: { sub: String(acting.actorId) }, imp: acting.sessionId } : {}),
     },
     config.jwtSecret,
-    { expiresIn: "24h" },
+    { expiresIn: lifetimeSeconds },
   );
 
   // Set HTTP-only cookie
@@ -462,35 +477,43 @@ export const completeLogin = async (
     secure: config.nodeEnv === "production",
     sameSite: "lax",
     domain: config.cookieDomain,
-    maxAge: 24 * 60 * 60 * 1000, // 24 hours
+    maxAge: lifetimeSeconds * 1000, // 24 hours (an acting session: its own, shorter life)
   });
   // The selected school, readable by every NGA app on this domain: their school
   // guard compares it with their own session (no credential in it).
   setSchoolCookie(res, responseTenantTid(), sid);
 
   logger.info(
-    `Login completed for user: ${user[0].username} via ${loginMethod}`,
+    acting
+      ? `Acting session ${acting.sessionId}: user ${acting.actorId} signed in as ${user[0].username}`
+      : `Login completed for user: ${user[0].username} via ${loginMethod}`,
   );
 
-  trackAuth(req, {
-    kind: loginMethod === "GOOGLE_OAUTH" ? "google" : "login",
-    ...(loginMethod === "SCHOOL_SWITCH" ? { reason: "school_switch" } : {}),
-    // DESKTOP_BROWSER: the NGA desktop app, signed in through the person's browser.
-    outcome: "success",
-    method: loginMethod === "GOOGLE_OAUTH" ? "google" : loginMethod === "DESKTOP_BROWSER" ? "desktop_browser" : "password_otp",
-    userId,
-  });
+  // An administrator signing in as someone is not that person signing in: it is kept
+  // out of their sign-in history and usage (the caller writes its own records).
+  if (!acting) {
+    trackAuth(req, {
+      kind: loginMethod === "GOOGLE_OAUTH" ? "google" : "login",
+      ...(loginMethod === "SCHOOL_SWITCH" ? { reason: "school_switch" } : loginMethod === "LOGIN_AS_RETURN" ? { reason: "login_as_return" } : {}),
+      // DESKTOP_BROWSER: the NGA desktop app, signed in through the person's browser.
+      outcome: "success",
+      method: loginMethod === "GOOGLE_OAUTH" ? "google" : loginMethod === "DESKTOP_BROWSER" ? "desktop_browser" : "password_otp",
+      userId,
+    });
 
-  // Record activity
-  await recordActivity(
-    userId,
-    "LOGIN_SUCCESS",
-    `User successfully logged in via ${loginMethod === "GOOGLE_OAUTH" ? "Google" : loginMethod === "DESKTOP_BROWSER" ? "the desktop app (browser sign-in)" : loginMethod === "SCHOOL_SWITCH" ? "a school switch" : "2FA"}`,
-    "User",
-    userId,
-    { method: loginMethod, timestamp: new Date().toISOString() },
-    userId,
-  );
+    // Record activity
+    await recordActivity(
+      userId,
+      loginMethod === "LOGIN_AS_RETURN" ? "LOGIN_AS_RETURN" : "LOGIN_SUCCESS",
+      loginMethod === "LOGIN_AS_RETURN"
+        ? "Returned to their own account after signing in as another user"
+        : `User successfully logged in via ${loginMethod === "GOOGLE_OAUTH" ? "Google" : loginMethod === "DESKTOP_BROWSER" ? "the desktop app (browser sign-in)" : loginMethod === "SCHOOL_SWITCH" ? "a school switch" : "2FA"}`,
+      "User",
+      userId,
+      { method: loginMethod, timestamp: new Date().toISOString(), ...(opts.returnedFrom ? { returnedFrom: opts.returnedFrom } : {}) },
+      userId,
+    );
+  }
 
   successResponse(res, "Login successful", {
     token,
@@ -500,7 +523,8 @@ export const completeLogin = async (
     permissions,
     assignedPrograms,
     roles,
-    forcePasswordChange: auth[0]?.force_password_change === 1,
+    // A visitor can't change this person's password (and must not be asked to).
+    forcePasswordChange: !acting && auth[0]?.force_password_change === 1,
     academicYears,
     currentAcademicYear: currentAcademicYear[0] || null,
     currentAcademicTerms,
@@ -511,7 +535,7 @@ export const completeLogin = async (
   });
 
   // Self-healing Account Directory entry (sign-in can find this school next time).
-  queueDirectorySync(userId);
+  if (!acting) queueDirectorySync(userId);
 };
 
 export const verifyOTP = asyncHandler(async (req: any, res: any) => {
@@ -734,6 +758,7 @@ export const getSession = asyncHandler(async (req: any, res: any) => {
     roles,
     systems,
     tenant: tenantBlock(),
+    ...(req.user?.impersonator ? { impersonation: { by: req.user.impersonator.userId, sessionId: req.user.impersonator.sessionId } } : {}),
     // Answered from the session cookie alone (no Bearer): hand the same token back,
     // so a browser whose saved token is gone can keep working instead of bouncing
     // between the sign-in page and Home. It is the token this browser was given at
@@ -786,6 +811,16 @@ export const verifySession = asyncHandler(async (req: any, res: any) => {
 });
 
 export const logout = asyncHandler(async (req: any, res: any) => {
+  // Signing out while signed in as someone else ends the visit, nothing more: that
+  // person's own sessions (and their token version) are not this browser's to end.
+  if (req.user?.impersonator) {
+    const { endActingSession } = await import("./impersonationController");
+    await endActingSession(req, "signed_out");
+    res.clearCookie("nga_auth_token", { domain: config.cookieDomain, path: "/" });
+    clearSchoolCookie(res);
+    return successResponse(res, "Logged out successfully");
+  }
+
   // Bumping this invalidates every outstanding JWT for the user -- this
   // app's own cookie and, critically, the misToken copy any spoke app
   // (TaskMentor, Tendo, ...) took at SSO-exchange time. Without this,
