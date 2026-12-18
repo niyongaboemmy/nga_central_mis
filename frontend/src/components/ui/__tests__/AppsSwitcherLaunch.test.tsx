@@ -175,3 +175,23 @@ describe("first-time hint", () => {
     }
   });
 });
+
+describe("what each app is for", () => {
+  it("explains an app on hover, also when the school wrote nothing about it, and hides it after", async () => {
+    auth.authorizeSSO.mockResolvedValue({ code: "x" });
+    openWith([tm, ganzaa]);
+    const tile = await screen.findByRole("link", { name: "TaskMentor" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    fireEvent.pointerOver(tile, { pointerType: "mouse" });
+    const tip = await screen.findByRole("tooltip");
+    expect(tip).toHaveTextContent(/quizzes.*assignments/i);
+    expect(tile).toHaveAttribute("aria-describedby", tip.id);
+
+    fireEvent.pointerOver(screen.getByRole("link", { name: "Ganzaa" }), { pointerType: "mouse" });
+    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent(/another app your school uses/i));
+
+    fireEvent.pointerLeave(screen.getByRole("list"));
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  });
+});
