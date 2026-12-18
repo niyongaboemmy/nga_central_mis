@@ -3,14 +3,13 @@ import { useLocation } from "react-router-dom";
 import ThemeToggle from "./ThemeToggle";
 import { AmashuriMark } from "../brand/AmashuriLogo";
 import { useUser } from "../../contexts/UserContext";
-import SystemsMenu from "./SystemsMenu";
+import AppsSwitcher from "./AppsSwitcher";
 import AcademicPeriodSelector from "./AcademicPeriodSelector";
 import NavSearch from "./NavSearch";
 import UniversalSearchHost from "../search/UniversalSearchHost";
 import NotificationBell from "./NotificationBell";
 import MenteesQuickAccess from "./MenteesQuickAccess";
 import NavAppActions from "../apps/NavAppActions";
-import { LayoutGrid } from "lucide-react";
 import { useAccess } from "../../hooks/useAccess";
 import { usePermissions } from "../../hooks/usePermissions";
 import UserAvatar from "./UserAvatar";
@@ -62,9 +61,7 @@ const Navbar: React.FC<NavbarProps> = ({
   const canMyAi = access.can(myAiCaps) || myAiCaps.some((c) => hasPermission(c));
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
-  const [isSystemsMenuOpen, setIsSystemsMenuOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const systemsMenuRef = useRef<HTMLDivElement>(null);
 
   const currentPath = location.pathname;
   const isActive = (path: string) => currentPath === path;
@@ -137,26 +134,11 @@ const Navbar: React.FC<NavbarProps> = ({
       <nav className="fixed top-0 left-0 right-0 z-50 bg-white/80 dark:bg-gray-800/50 backdrop-blur-md border-b border-border-light/50 dark:border-gray-800/50">
         <div className={`${user ? "px-1.5 sm:pl-3" : "max-w-7xl mx-auto"}`}>
           <div className="flex items-center justify-between h-16">
-            {/* Logo and Systems Waffle */}
+            {/* Signed in: the app switcher carries the logo and name. Signed out: just the brand. */}
             <div className="flex items-center space-x-1 sm:space-x-2">
-              {user && (
-                <div className="relative" ref={systemsMenuRef}>
-                  <button
-                    onClick={() => setIsSystemsMenuOpen(!isSystemsMenuOpen)}
-                    className="p-2 mr-1 rounded-full text-text-secondary-light dark:text-text-secondary-dark/70 hover:bg-surface-light dark:hover:bg-surface-dark transition-all duration-200"
-                    title="Systems"
-                  >
-                    <LayoutGrid className="w-6 h-6" />
-                  </button>
-                  <SystemsMenu
-                    isOpen={isSystemsMenuOpen}
-                    onClose={() => setIsSystemsMenuOpen(false)}
-                    systems={user.systems || []}
-                  />
-                </div>
-              )}
-
-              {onNavigateBack ? (
+              {user ? (
+                <AppsSwitcher systems={user.systems || []} />
+              ) : onNavigateBack ? (
                 <button
                   onClick={onNavigateBack}
                   className="flex items-center gap-2.5 group"

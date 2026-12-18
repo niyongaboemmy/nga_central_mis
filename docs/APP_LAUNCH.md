@@ -14,16 +14,16 @@ Users can switch apps from any app, so all four behave the same:
 
 | App | Launcher | Shared code |
 |---|---|---|
-| MIS | `frontend/src/components/ui/SystemsMenu.tsx` | `appLaunch.ts`, `reminders/pwa.ts`, `ReminderNudge` |
-| Task Mentor | `client/src/components/Layout/SystemsMenu.tsx` | `client/src/pwa/ngaLaunch.ts`, `ngaInstall.tsx`, `public/sw.js` |
-| Tendo (Discipline & Attendance) | `client/src/components/Layout/SystemsMenu.tsx` | `client/src/pwa/ngaLaunch.ts`, `ngaInstall.tsx`, `public/sw.js` |
+| MIS | `frontend/src/components/ui/AppsSwitcher.tsx` | `appLaunch.ts`, `reminders/pwa.ts`, `ReminderNudge` |
+| Task Mentor | `client/src/components/Layout/AppsSwitcher.tsx` | `client/src/pwa/ngaLaunch.ts`, `ngaInstall.tsx`, `public/sw.js` |
+| Tendo (Discipline & Attendance) | `client/src/components/Layout/AppsSwitcher.tsx` | `client/src/pwa/ngaLaunch.ts`, `ngaInstall.tsx`, `public/sw.js` |
 | Tupo | `apps/web/src/components/shell/AppsSwitcher.tsx` | `apps/web/src/pwa/ngaLaunch.ts`, `ngaInstall.tsx`, `public/sw.js` |
 
 `ngaLaunch.ts` and `ngaInstall.tsx` are identical copies across the three spoke apps. Change them together.
 
 ## What changed
 
-- **MIS Apps menu** (`frontend/src/components/ui/SystemsMenu.tsx`, `appLaunch.ts`)
+- **MIS Apps menu** (`frontend/src/components/ui/AppsSwitcher.tsx`, `appLaunch.ts`)
   - Tiles are real links.
   - SSO codes are minted when the menu opens: single-use, 5-minute life, refreshed every 4 minutes and after each use.
   - If a code isn't ready yet, the click falls back to the old scripted launch, which works but opens a tab.
@@ -68,3 +68,15 @@ A public page, so a new device can be set up before signing in:
   Deploy them through GPO/Intune or MDM. Chrome and Edge ignore `WebAppInstallForceList` on unmanaged Windows for sites outside their stores.
 
 Code: `frontend/src/components/apps/{ngaApps.ts, AppsInstallerPage.tsx, AutoInstallPrompt.tsx}`.
+
+## The app switcher card
+
+The button at the left of every top bar (current app, the other apps' logos) and the
+"Your apps" card are one component, `components/appSwitcher/AppSwitcher.tsx` plus
+`appSwitcher.css`, kept as an **identical copy in all four web apps**. Change them
+together. Each app's `AppsSwitcher.tsx` only supplies the list and the links above.
+
+- New apps appear by adding a `System` row; search shows from 5 other apps.
+- A logo that fails to load becomes the app's first letter.
+- "N to do" / "N unread" show in Amashuri only: they come from the Home summaries
+  (`POST /home/apps/:source/summary`), asked when the card opens, kept 2 minutes.
