@@ -183,6 +183,7 @@ const authenticateWith = (accept: (decoded: any) => boolean) => async (req: any,
     try {
       if (claimsImpersonation(decoded)) {
         const r = await impersonationRefusal(decoded, req);
+        if (r && r.status === 200) return res.status(200).json({ success: true, skipped: true, code: r.code, data: {} });
         if (r) return res.status(r.status).json({ success: false, code: r.code, message: r.message });
         const claim = impersonationClaimOf(decoded)!;
         req.user.impersonator = { userId: claim.actorId, sessionId: claim.id };
@@ -206,6 +207,7 @@ const authenticateWith = (accept: (decoded: any) => boolean) => async (req: any,
           platformUserId: Number(decoded.act?.sub) || null,
           userId: req.user.userId,
         });
+        if (r && r.status === 200) return res.status(200).json({ success: true, skipped: true, code: r.code, data: {} });
         if (r) return res.status(r.status).json({ success: false, code: r.code, message: r.message });
       }
     } catch {
