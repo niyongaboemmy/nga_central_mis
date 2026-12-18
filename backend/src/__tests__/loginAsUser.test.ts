@@ -268,7 +268,7 @@ describe("while visiting", () => {
     const { token } = await visit();
     const blocked = async (r: request.Test) => {
       const res = await r.set(auth(token));
-      expect([res.status, res.body.code], res.req?.path).toEqual([403, "IMPERSONATION_BLOCKED"]);
+      expect([res.status, res.body.code]).toEqual([403, "IMPERSONATION_BLOCKED"]);
     };
     await blocked(request(app).post("/auth/change-password").send({ newPassword: "Another-pw-12345" }));
     await blocked(request(app).post("/auth/confirm-db-access").send({ password: "x" }));
