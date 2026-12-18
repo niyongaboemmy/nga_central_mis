@@ -182,7 +182,7 @@ const InfoTab: React.FC<InfoTabProps> = ({
                 <option value="SUSPENDED">Suspended</option>
               </SelectField>
             </Field>
-            <Field label="User Type" icon={Shield} index={3} hint="Set via Roles, not editable here">
+            <Field label="User Type" icon={Shield} index={3} hint="The kind of account, set when it was created. Access comes from the Roles tab.">
               <input
                 type="text"
                 value={user.profile?.user_type || "USER"}

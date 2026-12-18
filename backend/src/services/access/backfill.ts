@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { responseTenant } from "../../tenancy/claims";
 import { db } from "../../db";
 import { AccessGrant, AccessRole } from "../../db/accessSchema";
@@ -192,6 +192,7 @@ export async function backfillLegacyGrants(
 
 /** Legacy roles whose holders must always carry their v2 grant (migration 099). */
 const SELF_HEALING_PRESETS = ["platform_owner", "school_administrator"] as const;
+const SELF_HEALING_NAMES = ["SUPER_ADMIN", "ADMIN"] as const;
 
 /**
  * Boot-time self-heal: an ACTIVE holder of the legacy SUPER_ADMIN / ADMIN role
@@ -213,7 +214,13 @@ export async function ensureLegacyAdminGrants(): Promise<Array<{ userId: number;
     .from(UserRole)
     .innerJoin(AccessRole, eq(AccessRole.role_id, UserRole.role_id))
     .innerJoin(User, eq(User.user_id, UserRole.user_id))
-    .where(inArray(AccessRole.preset_key, [...SELF_HEALING_PRESETS]));
+    .where(
+      or(
+        inArray(AccessRole.preset_key, [...SELF_HEALING_PRESETS]),
+        // A provisioned school's SUPER_ADMIN / ADMIN rows carry no preset key.
+        and(isNull(AccessRole.preset_key), inArray(AccessRole.name, [...SELF_HEALING_NAMES])),
+      ),
+    );
   const eligible = holdings.filter((h) => h.role_status === "ACTIVE" && h.user_status === "ACTIVE");
   if (eligible.length === 0) return [];
 
@@ -231,7 +238,7 @@ export async function ensureLegacyAdminGrants(): Promise<Array<{ userId: number;
       user_id: h.user_id,
       role_id: h.role_id,
       school_id: schoolId,
-      scope_type: LEGACY_ROLE_BACKFILL[h.preset_key!] === "PLATFORM" ? "PLATFORM" : "SCHOOL",
+      scope_type: h.preset_key && LEGACY_ROLE_BACKFILL[h.preset_key] === "PLATFORM" ? "PLATFORM" : "SCHOOL",
       source: "MIGRATION",
       source_ref: `userrole:${h.user_id}:${h.role_id}`,
       status: "ACTIVE",

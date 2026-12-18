@@ -49,7 +49,7 @@ import { useConfirm } from "../contexts/ConfirmContext";
 import { usePermissions } from "../hooks/usePermissions";
 import { Permissions } from "../constants/permissions";
 import TeacherSubjectAssignment from "./academics/TeacherSubjectAssignment";
-import { StatusBadge, UserTypeBadge } from "./UserProfileTabs/TabShared";
+import { ProfileRoleBadges, StatusBadge } from "./UserProfileTabs/TabShared";
 import InfoTab from "./UserProfileTabs/InfoTab";
 import RolesTab from "./UserProfileTabs/RolesTab";
 import ProgramsTab from "./UserProfileTabs/ProgramsTab";
@@ -616,7 +616,10 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       @{user.user.username}
                     </p>
                     <div className="flex flex-col gap-1.5 items-center">
-                      <UserTypeBadge type={getUserType()} />
+                      <ProfileRoleBadges
+                        roles={(user.roles ?? []).map((role: UserRole) => role.name)}
+                        userType={getUserType()}
+                      />
                       <StatusBadge status={user.user.status} />
                     </div>
                   </div>
