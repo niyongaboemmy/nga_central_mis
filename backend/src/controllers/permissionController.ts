@@ -12,6 +12,7 @@ import { asyncHandler } from "../middleware/asyncHandler";
 import { recordActivity } from "../utils/activityLogger";
 import { sanitizeString } from "../utils/sanitization";
 import logger from "../utils/logger";
+import { syncLegacyRoleGrants } from "../services/access/legacyRoleSync";
 import { isV2OnlyCapability, V2_ONLY_CAPABILITIES } from "../access/v2Only";
 import { responseTenant } from "../tenancy/claims";
 import { packageFilter } from "../services/tenantMgmt/tenantAdminRoles";
@@ -703,6 +704,7 @@ export const assignRoleToUser = asyncHandler(async (req: any, res: any) => {
   }
 
   await db.insert(UserRole).values({ user_id, role_id });
+  await syncLegacyRoleGrants({ userId: user_id, actorId: req.user?.userId, added: [role_id] });
 
   logger.info(`Role ${role[0].name} assigned to user ${user_id}`);
 
@@ -720,6 +722,7 @@ export const removeRoleFromUser = asyncHandler(async (req: any, res: any) => {
         eq(UserRole.role_id, parseInt(roleId)),
       ),
     );
+  await syncLegacyRoleGrants({ userId: parseInt(userId), actorId: req.user?.userId, removed: [parseInt(roleId)] });
 
   successResponse(res, "Role removed from user successfully");
 });

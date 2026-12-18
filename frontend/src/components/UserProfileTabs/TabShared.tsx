@@ -55,6 +55,26 @@ export const UserTypeBadge = ({ type }: { type: string }) => {
   );
 };
 
+/**
+ * What the person may do (their roles), then the kind of account they have.
+ * The two differ on purpose: a teacher made ADMIN is still a teacher.
+ */
+export const ProfileRoleBadges = ({ roles, userType }: { roles: string[]; userType: string }) => {
+  const names = Array.from(new Set(roles.filter(Boolean)));
+  return (
+    <>
+      {names.map((name) => (
+        <UserTypeBadge key={name} type={name} />
+      ))}
+      {!names.includes(userType) && (
+        <span className="text-xs text-slate-600 dark:text-slate-300">
+          User type: {userType.charAt(0) + userType.slice(1).toLowerCase()}
+        </span>
+      )}
+    </>
+  );
+};
+
 // Info item component
 export const InfoItem = ({
   icon: Icon,

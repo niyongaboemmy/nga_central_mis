@@ -24,6 +24,7 @@ import {
 import { getEffectivePermissions } from "../utils/auth";
 import { V2_ONLY_CAPABILITIES } from "../access/v2Only";
 import { applyPlacementChange } from "../services/access/ruleEngine";
+import { syncLegacyRoleGrants } from "../services/access/legacyRoleSync";
 import {
   User,
   UserProfile,
@@ -1052,6 +1053,8 @@ export const createUser = asyncHandler(async (req: any, res: any) => {
       role_id: roleId,
     }));
     await db.insert(UserRole).values(roleInserts);
+    // School-wide roles also need their v2 grant, or v2 screens stay closed.
+    await syncLegacyRoleGrants({ userId: newUserId, actorId: req.user?.userId, added: roles.map(Number) });
   }
   // Persona grant (from user_type) via the auto-assignment rules.
   await applyPlacementChange([newUserId], req.user?.userId);
@@ -1555,6 +1558,7 @@ export const bulkCreateUsers = asyncHandler(async (req: any, res: any) => {
           user_id: newUserId,
           role_id: parseInt(role_id),
         });
+        await syncLegacyRoleGrants({ userId: Number(newUserId), actorId: req.user?.userId, added: [parseInt(role_id)] });
       }
       if (newUserId) createdIds.push(Number(newUserId));
 
@@ -1907,12 +1911,26 @@ export const assignRoleToUser = asyncHandler(async (req: any, res: any) => {
   }
 
   // Remove any existing roles for this user (one role per user policy)
+  const previousRoles = await db
+    .select({ role_id: UserRole.role_id })
+    .from(UserRole)
+    .where(eq(UserRole.user_id, userId));
   await db.delete(UserRole).where(eq(UserRole.user_id, userId));
 
   // Assign new role
   await db.insert(UserRole).values({
     user_id: userId,
     role_id: roleId,
+  });
+
+  // Access control v2 reads grants, not UserRole: give the new school-wide
+  // role its grant and end the old one's, or v2 screens (Parent Help Desk,
+  // Access Studio, ...) keep answering for the previous role.
+  await syncLegacyRoleGrants({
+    userId,
+    actorId: req.user?.userId,
+    added: [roleId],
+    removed: previousRoles.map((r) => Number(r.role_id)),
   });
 
   // Record activity
@@ -1984,6 +2002,7 @@ export const removeRoleFromUser = asyncHandler(async (req: any, res: any) => {
   await db
     .delete(UserRole)
     .where(and(eq(UserRole.user_id, userId), eq(UserRole.role_id, roleIdNum)));
+  await syncLegacyRoleGrants({ userId, actorId: req.user?.userId, removed: [roleIdNum] });
 
   // Record activity
   if (req.user?.userId) {
