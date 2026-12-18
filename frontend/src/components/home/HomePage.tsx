@@ -22,7 +22,7 @@ import {
 import type { HomeLens } from "./contract";
 import { NeedsYouList } from "./NeedsYouList";
 import { NextUpHero, TodayCard } from "./TodaySections";
-import MarksSummaryCard from "../marks/MarksSummaryCard";
+import MarksHomeSection from "../marks/MarksHomeSection";
 import { CommsCard, GlanceTiles, QuickActions, SourceHealth, type UpdateEntry, UpdatesCard } from "./SideCards";
 import { Skeleton } from "./ui";
 import SetupChecklistCard from "../tenantMgmt/account/SetupChecklistCard";
@@ -305,6 +305,10 @@ const HomePage: React.FC = () => {
 
       {!data.viewer.preview_of && <YourDayCard />}
 
+      {/* Marks recording completion (staff): every subject for school-wide staff, assigned subjects for a
+          teacher; warns when it is low, and hides itself for someone with no subject. */}
+      {audience === "staff" && !data.viewer.preview_of && (!lensIsFocused || lens === "TEACHING") && <MarksHomeSection />}
+
       <p className="sr-only" aria-live="polite">
         {blockingCount > 0 ? `${blockingCount} ${blockingCount === 1 ? "item needs" : "items need"} you now.` : "Nothing urgent."}
       </p>
@@ -357,8 +361,6 @@ const HomePage: React.FC = () => {
         </div>
         <aside className="min-w-0 space-y-5 lg:col-span-4" aria-label="Summary">
           {(!lensIsFocused || lens === "SELF") && <CommsCard comms={apps.comms} now={now} />}
-          {/* Staff with assigned subjects: the term's marks, and Record marks (hides itself otherwise). */}
-          {audience === "staff" && !data.viewer.preview_of && (!lensIsFocused || lens === "TEACHING") && <MarksSummaryCard />}
           <QuickActions actions={actions.slice(0, 6)} />
           <UpdatesCard entries={updates} unreadCount={unreadTotal} onMarkAll={() => void markAllRead()} />
         </aside>

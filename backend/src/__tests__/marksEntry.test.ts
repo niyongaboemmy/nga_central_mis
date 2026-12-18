@@ -123,6 +123,10 @@ describe("/marks-entry", () => {
     fake.get("/api/integration/marks/assessments/:id", (req, res) =>
       req.params.id === "9" ? res.status(403).json({ success: false, code: "NOT_YOUR_SUBJECT", message: "You can only record marks for the subjects you are assigned this term." }) : res.json({ success: true, data: { assessment: { id: 5 }, students: [], scores: [] } }),
     );
+    fake.get("/api/integration/marks/subjects/:id/matrix", (req, res) => res.json({ success: true, data: { subject_id: Number(req.params.id), assessments: [], students: [], can_edit: true } }));
+    fake.post("/api/integration/marks/assignments/:id/grade", (req, res) =>
+      req.body.student_id === 8 ? res.status(409).json({ success: false, code: "ALREADY_GRADED", message: "This work already has a mark. Change it in Task Mentor." }) : res.json({ success: true, data: { id: 1 } }),
+    );
     fake.post("/api/integration/marks/assessments", (req, res) => res.status(201).json({ success: true, data: { id: 77, title: req.body.title, max_score: req.body.max_score }, report_card_category: "CA" }));
     fake.post("/api/integration/marks/assessments/:id/scores", (req, res) => res.json({ success: true, data: { saved: req.body.scores.length } }));
     await new Promise<void>((resolve) => {
@@ -186,6 +190,25 @@ describe("/marks-entry", () => {
       { student_id: 3, score: 14.5, status: "scored" },
       { student_id: 4, score: 0, status: "absent" },
     ]);
+  });
+
+  it("serves the marks details of a subject and relays one missing assignment mark", async () => {
+    const m = await request(app).get("/marks-entry/subjects/12/matrix").set(auth());
+    expect(m.status).toBe(200);
+    expect(m.body.data).toMatchObject({ subject_id: 12, can_edit: true });
+    expect((await request(app).get("/marks-entry/subjects/x/matrix").set(auth())).status).toBe(400);
+
+    seen.length = 0;
+    for (const body of [{ student_id: 3 }, { student_id: 3, score: "15" }, { student_id: 3, score: -2 }, { score: 5 }]) {
+      expect((await request(app).post("/marks-entry/assignments/4/grade").set(auth()).send(body)).status).toBe(400);
+    }
+    expect(seen).toHaveLength(0);
+    const ok = await request(app).post("/marks-entry/assignments/4/grade").set(auth()).send({ student_id: 3, score: 15.5, feedback: "ignored" });
+    expect(ok.status).toBe(200);
+    expect(seen[0]).toMatchObject({ url: "/api/integration/marks/assignments/4/grade", body: { student_id: 3, score: 15.5 } });
+    expect(seen[0].body.feedback).toBeUndefined();
+    const dup = await request(app).post("/marks-entry/assignments/4/grade").set(auth()).send({ student_id: 8, score: 5 });
+    expect([dup.status, dup.body.code]).toEqual([409, "ALREADY_GRADED"]);
   });
 
   it("serves the completion dashboard and its Excel report (filtered)", async () => {

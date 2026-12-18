@@ -22,6 +22,8 @@ import { applyFilters, buildPdf, buildWorkbook, parseFilters, type CompletionDat
  * GET  /marks-entry/completion/export           ?format=pdf|xlsx&q=&class_group=&teacher=&status= (letterhead PDF / Excel)
  * POST /marks-entry/assessments                { course_id, title, assessment_type, assessment_number?, assessment_date?, max_score, add_to_final_grade? }
  * POST /marks-entry/assessments/:id/scores     { scores: [{ student_id, score, status? }] }
+ * GET  /marks-entry/subjects/:id/matrix         marks details: students x every assessment, quiz and assignment
+ * POST /marks-entry/assignments/:id/grade       { student_id, score }: one missing assignment mark
  */
 const router = express.Router();
 
@@ -38,7 +40,8 @@ const id = (raw: unknown) => {
 };
 
 /** Saves per person and minute, on top of Task Mentor's own limit. */
-const saveBucket = perMinute(30);
+// Marks typed cell by cell in the details table save one at a time.
+const saveBucket = perMinute(180);
 const saves = (req: any, res: any, next: any) =>
   saveBucket.take(scopedKey("u", req.user?.userId)) ? next() : fail(res, 429, "RATE_LIMITED", "Too many saves — wait a minute and try again.");
 /** Tests only. */
@@ -167,6 +170,28 @@ router.post(
       scores.push({ student_id, score: status === "scored" ? score : 0, status });
     }
     return forward(req, res, `/assessments/${assessmentId}/scores`, { method: "POST", body: { scores } });
+  }),
+);
+
+router.get(
+  "/subjects/:id/matrix",
+  asyncHandler(async (req: any, res: any) => {
+    const subjectId = id(req.params.id);
+    if (!subjectId) return fail(res, 400, "VALIDATION_ERROR", "Pick a subject.");
+    return forward(req, res, `/subjects/${subjectId}/matrix`, { method: "GET" });
+  }),
+);
+
+router.post(
+  "/assignments/:id/grade",
+  saves,
+  asyncHandler(async (req: any, res: any) => {
+    const assignmentId = id(req.params.id);
+    const student_id = id(req.body?.student_id);
+    const score = req.body?.score;
+    if (!assignmentId || !student_id) return fail(res, 400, "VALIDATION_ERROR", "Pick an assignment and a student.");
+    if (typeof score !== "number" || !Number.isFinite(score) || score < 0) return fail(res, 400, "VALIDATION_ERROR", "A mark is invalid.");
+    return forward(req, res, `/assignments/${assignmentId}/grade`, { method: "POST", body: { student_id, score } });
   }),
 );
 
