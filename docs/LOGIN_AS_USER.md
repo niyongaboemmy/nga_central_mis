@@ -38,10 +38,14 @@ and test exactly what that person sees and can do, and then return to their own 
   the capability, or anyone with platform access. Inactive accounts and accounts without
   an e-mail (no sign-in) are refused too.
 - One level only: no visit from inside a visit or a support session.
-- While acting, these are refused with `403 IMPERSONATION_BLOCKED` (`blockedWhileActing`):
+- A visit sees and does everything the person can. Only what would outlive the visit or
+  lock the person out is refused with `403 IMPERSONATION_BLOCKED` (`blockedWhileActing`):
   changing the password, the database tool, the desktop hand-off, school switching, the
-  platform console, personal AI keys and connections, integration tokens, and binding a
-  device / Telegram / Google account / calendar feed to the person's account.
+  platform console, adding or removing personal AI keys, integration tokens, and tying a
+  Telegram / Google account / calendar feed to the person's account.
+- The browser registering itself for push notifications is answered as done but not
+  carried out (`skippedWhileActing`): it runs on every page by itself, and the
+  administrator's device must not receive the person's reminders.
 - The person is never asked to change their password by a visitor, and a visit is not
   counted as their sign-in or their usage.
 

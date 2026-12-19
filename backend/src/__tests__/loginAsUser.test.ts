@@ -18,7 +18,7 @@ import { ensureAccessRegistry } from "../services/access/registry";
 import { ensureLegacyAdminGrants } from "../services/access/backfill";
 import { clearSnapshotCache } from "../services/access/snapshotCache";
 import { setLogoutTransport } from "../services/sso/backchannelLogout";
-import { blockedWhileActing, clearImpersonationCaches, LOGIN_AS_CAP } from "../services/impersonation";
+import { blockedWhileActing, clearImpersonationCaches, LOGIN_AS_CAP, skippedWhileActing } from "../services/impersonation";
 import { resetLoginAsRefusals } from "../controllers/impersonationController";
 import { resolveActivityUser } from "../middleware/activityAuth";
 import { getEffectivePermissions } from "../utils/auth";
@@ -275,21 +275,30 @@ describe("while visiting", () => {
     await blocked(request(app).post("/auth/desktop-handoff").send({ challenge: "x" }));
     await blocked(request(app).post("/auth/switch-school").send({ tenant: "x" }));
     await blocked(request(app).post("/auth/impersonation/start").send({ userId: student }));
-    await blocked(request(app).post("/reminders/push/subscriptions").send({}));
     await blocked(request(app).post("/reminders/telegram/link").send({}));
     await blocked(request(app).get("/reminders/google/connect"));
-    await blocked(request(app).post("/my-ai/keys").send({}));
+    await blocked(request(app).post("/my-ai/credentials").send({}));
     await blocked(request(app).get("/platform/tenants"));
+    // The browser registering itself for the person's notifications: answered, not done.
+    const push = await request(app).post("/reminders/push/subscriptions").set(auth(token)).send({ subscription: { endpoint: "https://fcm.googleapis.com/x" } });
+    expect([push.status, push.body.skipped]).toEqual([200, true]);
     // Reading and ordinary work stay open.
+    expect((await request(app).put("/my-ai/routes").set(auth(token)).send({})).body.code).not.toBe("IMPERSONATION_BLOCKED");
     expect((await request(app).get("/auth/session").set(auth(token))).status).toBe(200);
     expect((await request(app).patch("/users/me/theme").set(auth(token)).send({ theme: "dark" })).status).not.toBe(403);
   });
 
   it("knows which paths are closed", () => {
     expect(blockedWhileActing("POST", "/auth/change-password")).toBe(true);
-    expect(blockedWhileActing("GET", "/my-ai/keys")).toBe(false);
-    expect(blockedWhileActing("DELETE", "/my-ai/keys/3")).toBe(true);
-    expect(blockedWhileActing("GET", "/my-ai/connections")).toBe(true);
+    expect(blockedWhileActing("GET", "/my-ai/credentials")).toBe(false);
+    expect(blockedWhileActing("DELETE", "/my-ai/credentials/3")).toBe(true);
+    expect(blockedWhileActing("POST", "/my-ai/playground")).toBe(false);
+    expect(blockedWhileActing("PUT", "/my-ai/routes")).toBe(false);
+    expect(blockedWhileActing("POST", "/reminders/push/subscriptions")).toBe(false);
+    expect(skippedWhileActing("POST", "/reminders/push/subscriptions")).toBe(true);
+    expect(skippedWhileActing("DELETE", "/reminders/push/subscriptions/4")).toBe(true);
+    expect(skippedWhileActing("POST", "/reminders/push/heartbeat")).toBe(false);
+    expect(skippedWhileActing("GET", "/reminders/push/subscriptions")).toBe(false);
     expect(blockedWhileActing("GET", "/reminders/me")).toBe(false);
     expect(blockedWhileActing("PUT", "/reminders/preferences")).toBe(false);
     expect(blockedWhileActing("GET", "/reminders/feedback")).toBe(false);

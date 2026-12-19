@@ -146,6 +146,7 @@ async function entryFor(id: number): Promise<CacheEntry> {
 const leftNow = (e: CacheEntry) => (e.row ? e.row.left_s - Math.floor((Date.now() - e.at) / 1000) : 0);
 
 export interface Refusal {
+  /** 200 = answered as done without doing it (skippedWhileActing). */
   status: number;
   code: string;
   message: string;
@@ -179,10 +180,18 @@ export async function impersonationRefusal(decoded: any, req: { method: string; 
   if (blockedWhileActing(req.method, path)) {
     return { status: 403, code: "IMPERSONATION_BLOCKED", message: "This isn't available while you are signed in as another user. Return to your own account first." };
   }
+  if (skippedWhileActing(req.method, path)) {
+    return { status: 200, code: "IMPERSONATION_SKIPPED", message: "Not done while signed in as another user." };
+  }
   return null;
 }
 
-/** method "*" = every method; "W" = everything but GET / HEAD / OPTIONS. */
+/**
+ * A visit sees and does everything the person can, except the few things that would
+ * outlive it or lock the person out: their password, new long-lived sign-ins and keys
+ * in their name, and tying an outside account (Telegram, Google, a calendar feed) to
+ * their account. method "*" = every method; "W" = everything but GET / HEAD / OPTIONS.
+ */
 const BLOCKED: Array<["*" | "W", string]> = [
   // Credentials and step-up of the person being visited.
   ["*", "/auth/change-password"],
@@ -195,23 +204,37 @@ const BLOCKED: Array<["*" | "W", string]> = [
   ["*", "/auth/impersonation/start"],
   // Long-lived credentials and outside accounts bound to their account.
   ["*", "/oauth"],
-  ["W", "/my-ai"],
-  ["*", "/my-ai/connections"],
+  ["W", "/my-ai/credentials"],
+  ["*", "/my-ai/oauth"],
   ["W", "/systems/integration-tokens"],
-  ["W", "/reminders/push/subscriptions"],
   ["*", "/reminders/telegram"],
   ["*", "/reminders/google"],
-  ["*", "/reminders/feed"],
+  ["W", "/reminders/feed"],
   ["W", "/users/me/attendance-google"],
   // The platform console is never opened in someone else's name.
   ["*", "/platform"],
 ];
+
+/**
+ * Done by the browser by itself, not by the visitor: registering this device for the
+ * person's push notifications (every page open). Never carried out during a visit --
+ * the administrator's device must not receive the person's reminders -- and answered
+ * as done, so nothing is shown.
+ */
+const SKIPPED: string[] = ["/reminders/push/subscriptions"];
 
 const isSafe = (method: string) => ["GET", "HEAD", "OPTIONS"].includes(String(method).toUpperCase());
 
 export function blockedWhileActing(method: string, path: string): boolean {
   const p = path.replace(/\/+$/, "") || "/";
   return BLOCKED.some(([m, prefix]) => (m === "*" || !isSafe(method)) && (p === prefix || p.startsWith(`${prefix}/`)));
+}
+
+/** A background write of the browser that a visit answers as done without doing it. */
+export function skippedWhileActing(method: string, path: string): boolean {
+  if (isSafe(method)) return false;
+  const p = path.replace(/\/+$/, "") || "/";
+  return SKIPPED.some((prefix) => p === prefix || p.startsWith(`${prefix}/`));
 }
 
 // ---------------------------------------------------------------------------

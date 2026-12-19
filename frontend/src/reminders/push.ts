@@ -1,5 +1,6 @@
 import { remindersApi } from "../api/reminders";
 import { getPwaState, readyRegistration } from "./pwa";
+import { actingClaims } from "../lib/loginAs";
 
 /**
  * Web Push on this device (REMINDERS_SOLUTION_PROPOSAL.md §6.1, §7.3-7.5).
@@ -50,6 +51,8 @@ export const getPushStatus = async (): Promise<PushStatus> => {
 };
 
 const sendToServer = async (sub: PushSubscription) => {
+  // "Sign in as this user": this device stays the administrator's, never the person's.
+  if (actingClaims()) return;
   const { platform, installed } = getPwaState();
   await remindersApi.subscribe({
     subscription: sub.toJSON(),
@@ -106,6 +109,8 @@ export const enablePush = async (): Promise<EnableResult> => {
 export const disablePush = async () => {
   const sub = await currentSubscription();
   if (!sub) return;
+  // During a visit the subscription is still the administrator's own: leave it alone.
+  if (actingClaims()) return;
   await remindersApi.unsubscribe(sub.endpoint).catch(() => undefined);
   await sub.unsubscribe().catch(() => undefined);
 };
